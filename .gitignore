@@ -1,0 +1,9 @@
+# Rules, datasheets and photos are copyrighted: keep them off GitHub
+*.txt
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.heic
+.build/
+__pycache__/
