@@ -5,7 +5,7 @@ import math
 import re
 from collections import Counter
 
-from common import DATA_DIR, MODEL, ollama
+from common import DATA_DIR, FACTIONS, MODEL, ollama
 
 # These repeat text that is already in other files.
 DUPLICATES = {"1-basic-rules.txt", "2-battle-round-phases.txt",
@@ -20,18 +20,21 @@ def words(text):
     return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in found if w not in STOP]
 
 
-def load_chunks(legends=False):
-    """One chunk per PDF page, or per datasheet file."""
+def load_chunks(legends=False, faction=None):
+    """One chunk per PDF page, or per datasheet file. A faction skips the other factions."""
     chunks = []
     for path in sorted(DATA_DIR.rglob("*.txt")):
         if path.name in DUPLICATES or (path.name == LEGENDS and not legends):
             continue
+        source = path.relative_to(DATA_DIR)
+        if faction and source.parts[0] in FACTIONS and source.parts[0] != faction:
+            continue
         text = path.read_text(errors="replace")
         pages = re.split(r"\n\[PDF page (\d+)\]\n", text)
         if len(pages) == 1:
-            chunks.append((path.name, text))
+            chunks.append((str(source), text))
         else:
-            chunks += [(f"{path.name}, page {n}", body)
+            chunks += [(f"{source}, page {n}", body)
                        for n, body in zip(pages[1::2], pages[2::2]) if len(body.strip()) > 80]
     return chunks
 
@@ -61,8 +64,8 @@ def answer(question, chunks, args):
     passages = "\n\n".join(f"=== {source} ===\n{body}" for source, body in found)
     reply = ollama({
         "model": args.model, "think": False,
-        "system": "You are a Warhammer 40,000 rules helper for a Space Marines (Ultramarines) "
-                  "player. Answer only from the passages provided. Name the file and page you "
+        "system": "You are a Warhammer 40,000 rules helper. Answer only from the passages "
+                  "provided. Name the file and page you "
                   "used. If the passages do not contain the answer, say so. Never guess.",
         "prompt": f"{passages}\n\nQuestion: {question}",
         "options": {"num_ctx": 16384, "temperature": 0.2},
@@ -75,11 +78,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", nargs="*", help="leave empty to chat")
     parser.add_argument("--top", type=int, default=6, help="passages to send (default 6)")
+    parser.add_argument("--faction", choices=FACTIONS,
+                        help="search only the core rules and this faction")
     parser.add_argument("--legends", action="store_true", help="also search Legends datasheets")
     parser.add_argument("--model", default=MODEL)
     args = parser.parse_args()
 
-    chunks = load_chunks(args.legends)
+    chunks = load_chunks(args.legends, args.faction)
     if not chunks:
         raise SystemExit(f"No .txt files found in {DATA_DIR}")
     if args.question:

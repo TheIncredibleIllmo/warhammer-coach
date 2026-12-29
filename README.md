@@ -12,6 +12,22 @@ or game data: you bring files from books and downloads you own. Keep them privat
 - Python 3.9 or later (no extra packages)
 - Ollama running, with `ollama pull gemma4:12b`
 
+## Your files
+
+The scripts read `~/Downloads/40k-core-rules-text` if it exists, otherwise `data/` in
+this repo, or the folder in `WH_DATA`. Either way the layout is:
+
+    core-rules/
+    space-marines/       (datasheets/ inside)
+    custodes/            (datasheets/ inside)
+    imperial-knights/    (datasheets/ inside)
+
+Git ignores everything you add there, so rules and datasheets are never uploaded.
+
+To turn a downloaded PDF into text:
+
+    python3 pdf_to_text.py ~/Downloads/faction-pack.pdf custodes
+
 ## Add datasheets from photos
 
     python3 extract_datasheet.py ~/Downloads/datasheet-photos
@@ -19,6 +35,8 @@ or game data: you bring files from books and downloads you own. Keep them privat
 Pass photos or a folder. Photograph one datasheet side per image, flat and well lit.
 Front and back are merged when both show the unit name and are passed in the same run.
 Running a unit again replaces its file.
+The faction folder is chosen from the printed faction keywords; use `--faction` if
+that fails.
 
 **Check every number against your book.** Values that look wrong are marked `CHECK`,
 but a wrong value can also look plausible. Tested so far on two clean digital card
@@ -28,6 +46,7 @@ images of one unit, not on photos of a printed book.
 
     python3 ask.py "What are the steps of the Shooting phase?"
     python3 ask.py          # keep asking
+    python3 ask.py --faction custodes
 
 The script searches your `.txt` files by keyword and sends only the best matching
 pages to the model, so use the wording found in the rules. Add `--legends` to include

@@ -15,7 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from common import DATA_DIR, MODEL, ollama
+from common import DATA_DIR, FACTIONS, MODEL, ollama
 
 HERE = Path(__file__).resolve().parent
 TOOL = HERE / ".build" / "imgtool"
@@ -213,6 +213,11 @@ def parse_page(image, model):
     return name, sections
 
 
+def faction_of(sections):
+    printed = " ".join(sections.get("FACTION KEYWORDS", [])).upper()
+    return next((folder for folder, keyword in FACTIONS.items() if keyword in printed), None)
+
+
 def render(name, sections):
     parts = [f"DATASHEET: {name}"]
     for title, body in sections.items():
@@ -224,7 +229,9 @@ def render(name, sections):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("photos", nargs="+", type=Path, help="photos, or folders of photos")
-    parser.add_argument("--out", type=Path, default=DATA_DIR / "datasheets")
+    parser.add_argument("--faction", choices=FACTIONS,
+                        help="only needed if the faction keywords cannot be read from the photo")
+    parser.add_argument("--out", type=Path, help="save here instead of the faction folder")
     parser.add_argument("--model", default=MODEL)
     args = parser.parse_args()
 
@@ -247,9 +254,13 @@ def main():
             if body and title not in merged:
                 merged[title] = body
 
-    args.out.mkdir(parents=True, exist_ok=True)
     for name, sections in units.items():
-        path = args.out / (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") + ".txt")
+        faction = args.faction or faction_of(sections)
+        folder = args.out or (DATA_DIR / faction / "datasheets" if faction else DATA_DIR / "unsorted")
+        if folder.name == "unsorted":
+            print(f"{name}: faction not recognised, use --faction", file=sys.stderr)
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") + ".txt")
         path.write_text(render(name, sections))
         print(f"Saved {path}")
     for message in failed:

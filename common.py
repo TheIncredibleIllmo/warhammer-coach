@@ -6,7 +6,13 @@ import urllib.request
 from pathlib import Path
 
 MODEL = os.environ.get("WH_MODEL", "gemma4:12b")
-DATA_DIR = Path(os.environ.get("WH_DATA", "~/Downloads/40k-core-rules-text")).expanduser()
+_DOWNLOADS = Path("~/Downloads/40k-core-rules-text").expanduser()
+_REPO = Path(__file__).resolve().parent / "data"
+DATA_DIR = Path(os.environ.get("WH_DATA", _DOWNLOADS if _DOWNLOADS.exists() else _REPO)).expanduser()
+
+# folder name -> the faction keyword printed on its datasheets
+FACTIONS = {"space-marines": "ADEPTUS ASTARTES", "custodes": "ADEPTUS CUSTODES",
+            "imperial-knights": "IMPERIAL KNIGHTS"}
 URL = "http://127.0.0.1:11434/api/generate"
 
 
