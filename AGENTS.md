@@ -9,6 +9,7 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 - For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ.
 - Answers shown to the player are computed or checked in code, never decided by a language model.
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
+- Spend few tokens: read only what the task needs, load one skill, and search the web only when the repo has no answer.
 - Do only the task asked. If it needs a design decision not covered here, stop and ask.
 
 ## Code
@@ -26,6 +27,8 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 | UI without the API (in `UI/`) | `npm run dev:mock`, `npm run storybook` |
 | After an API contract change (in `UI/`) | `npm run api:types` |
 | End to end | `tools/stack.sh e2e` |
+| Hand a task to the cheapest model | `tools/run_task.py docs/tasks/<name>.md` |
+| Token report | `tools/usage.py report` |
 
 ## Skills: read the matching one first
 - API: `new-slice`, `ef-query`, `write-tests`

@@ -18,7 +18,7 @@ In `API/src/Api/Features/Training/`.
 - `double Average()`, rounded to 1 decimal.
 - `DuelRoll Roll(Random random)`. `DuelRoll` holds the hit, wound and save dice as `IReadOnlyList<int>`, and `Through`. Only hits roll to wound, only wounds roll to save.
 
-**`GetDuel.cs`**: `GET /training/duel`, name `getDuel`. Returns a random duel as `Response(string Key, IReadOnlyList<Fact> Facts, int Attacks)`. Facts, in this order: Attacks, Ballistic Skill, Strength, Toughness, Save, AP, and Invulnerable only when there is one. Format values like the existing decks (`3+`, `-1`).
+**`GetDuel.cs`**: `GET /training/duel?after=<key>`, name `getDuel`. Never returns the duel named in `after`. Returns a random duel as `Response(string Key, IReadOnlyList<Fact> Facts, int Attacks)`. Facts, in this order: Attacks, Ballistic Skill, Strength, Toughness, Save, AP, and Invulnerable only when there is one. Format values like the existing decks (`3+`, `-1`).
 
 **`RollDuel.cs`**: `POST /training/duel/rolls`, name `rollDuel`. `Request(string Key, int Guess)`. Validator: key not empty and at most 60 characters, guess from 0 to 40. Unknown key returns 404.
 `Response(IReadOnlyList<DuelStep> Steps, int Through, double Average, bool Close, int XpEarned)`.
@@ -37,7 +37,7 @@ In `UI/src/features/duel/`, route `/duel`. Read the `ui-design` skill first.
 1. Load a duel with TanStack Query (key `['duel']`). Show its facts with `FactList` on a bone card, under the title "How many wounds get through?".
 2. The player picks a guess with a range input from 0 to the number of attacks. The label is "Your guess" and the number is shown large. The button is "Roll the dice".
 3. After the roll, show the three steps in order. Each has its name, what was needed, and its dice as `DieFace`. A die that reached the needed roll and one that did not must differ in more than colour. For saves, the successful die is a good save for the defender.
-4. Below: "{through} got through. The average is {average}." Then "Close call! 15 XP" or "Not close this time. 5 XP". The button "Next duel" loads another one.
+4. Below: "{through} got through. The average is {average}." Then "Close call! 15 XP" or "Not close this time. 5 XP". The button "Next duel" loads another one, passing the current key as `after`, and resets the guess.
 
 **State**: the duel and the roll are TanStack Query data (a query and a mutation). The guess is `useState`. No Redux.
 

@@ -23,7 +23,7 @@ Open http://localhost:5173. Your progress is kept in a local Docker volume.
 | `API/` | .NET 10 back end: cards, spaced repetition, progress |
 | `UI/` | React app and Storybook |
 | `extractor/` | Python tools that turn your own rulebooks into local text |
-| `tools/` | Start the stack, run small tasks with a local model |
+| `tools/` | Start the stack, route tasks to models, report tokens |
 | `docs/` | Product rules, design, workflows, roadmap |
 | `.agents/` | Skills and hooks shared by Claude Code, Antigravity and Cline |
 
