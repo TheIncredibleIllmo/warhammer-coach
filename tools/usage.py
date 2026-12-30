@@ -3,6 +3,7 @@
 
     tools/usage.py report            tokens per passed task, pass rate, escalations, routing advice
     tools/usage.py reject <task>     the checks passed but review did not: count the last run as failed
+    tools/usage.py void <task>       the check itself was wrong: do not judge the model on its failed runs
     tools/usage.py session <tool>    end-of-session hook, reads the hook's JSON from stdin
 
 Only numbers, model names, task names and session ids are stored, in .usage/ (git-ignored).
@@ -157,8 +158,13 @@ def scripted_runs(records, tool=None):
     return [r for r in records if r["kind"] == "scripted" and tool in (None, r["tool"])]
 
 
+def judged(runs):
+    """Interrupted runs cost tokens but say nothing about the model."""
+    return [r for r in runs if r["passed"] is not None]
+
+
 def pass_rate(runs):
-    return sum(r["passed"] for r in runs) / len(runs) if runs else 0
+    return sum(r["passed"] for r in judged(runs)) / len(judged(runs)) if judged(runs) else 0
 
 
 def fresh_tokens(runs):
@@ -168,7 +174,7 @@ def fresh_tokens(runs):
 
 def per_pass(runs):
     """All tokens, failed runs included, divided by the tasks that passed."""
-    passed = sum(r["passed"] for r in runs)
+    passed = sum(r["passed"] for r in judged(runs))
     return fresh_tokens(runs) / passed if passed else None
 
 
@@ -192,7 +198,7 @@ def advice(records):
     """What the numbers say about where tasks should start. run_task.py follows the same rules."""
     lines = []
     for tool in ("gemma", "antigravity", "claude"):
-        runs = scripted_runs(records, tool)[-20:]
+        runs = judged(scripted_runs(records, tool))[-20:]
         if len(runs) < ENOUGH_RUNS:
             lines.append(f"- {tool}: {len(runs)} of {ENOUGH_RUNS} runs needed before the routing adapts.")
         elif pass_rate(runs) < LOW_PASS_RATE:
@@ -204,7 +210,7 @@ def advice(records):
 
 def report(records):
     scripted, interactive = scripted_runs(records), [r for r in records if r["kind"] == "interactive"]
-    task_rows = [(tool, model, len(runs), f"{pass_rate(runs):.0%}", f"{per_pass(runs):,.0f}" if per_pass(runs) else "no pass yet",
+    task_rows = [(tool, model, len(runs), f"{pass_rate(runs):.0%}" if judged(runs) else "not judged", f"{per_pass(runs):,.0f}" if per_pass(runs) else "no pass yet",
                   total(runs, "tokens_in"), total(runs, "tokens_cached"), total(runs, "tokens_out"),
                   f"{sum(r['seconds'] for r in runs) / len(runs):.0f}s", total(runs, "sessions"),
                   sum(bool(r.get("escalated_to")) for r in runs))
@@ -234,6 +240,14 @@ def reject(task):
     print(f"The last run of {task} now counts as failed.")
 
 
+def void(task):
+    runs = [r for r in scripted_runs(load()) if r["task"] == task and r["passed"] is False]
+    if not runs:
+        sys.exit(f"No failed run of {task} in the ledger.")
+    save([{**r, "passed": None, "stopped": "check was wrong"} for r in runs])
+    print(f"{len(runs)} failed run(s) of {task} are no longer judged. Their tokens still count.")
+
+
 def main():
     command, *rest = sys.argv[1:] or ["report"]
     if command == "session":
@@ -241,6 +255,8 @@ def main():
         print("{}")
     elif command == "reject" and rest:
         reject(rest[0])
+    elif command == "void" and rest:
+        void(rest[0])
     elif command == "report":
         sync()
         print(report(load()))

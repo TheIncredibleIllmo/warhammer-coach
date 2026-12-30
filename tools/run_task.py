@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -122,7 +123,7 @@ def route(task, records):
         return task.level, "set in the task"
     if too_big_for_gemma(task):
         return 2, too_big_for_gemma(task)
-    recent = usage.scripted_runs(records, "gemma")[-20:]
+    recent = usage.judged(usage.scripted_runs(records, "gemma"))[-20:]
     if len(recent) >= usage.ENOUGH_RUNS and usage.pass_rate(recent) < usage.LOW_PASS_RATE:
         return 2, f"gemma passes only {usage.pass_rate(recent):.0%}"
     return 1, "one small file"
@@ -172,7 +173,9 @@ COMMANDS = {
     "gemma": [os.environ.get("CLINE_BIN", "cline"), "--act", "--auto-approve", "true", "--json",
               "--data-dir", str(WORK / "cline"), "-P", "ollama"],
     # --no-server: the run must see COACH_SCRIPTED, a shared server would not.
-    "antigravity": [os.environ.get("AGY_BIN", "agy"), "--no-server", "--mode", "accept-edits", "--output-format", "stream-json"],
+    # Nobody can answer a prompt here and one denied command ends the run, so looking around is allowed. Never saved.
+    "antigravity": [os.environ.get("AGY_BIN", "agy"), "--no-server", "--sandbox", "--mode", "accept-edits", "--output-format", "stream-json",
+                    "--settings", json.dumps({"permissions": {"allow": [f"command({c})" for c in ("ls", "grep", "rg", "head", "wc")]}})],
     # Project settings only and no connectors: that halves the tokens spent before the first word.
     "claude": [os.environ.get("CLAUDE_BIN", "claude"), "--setting-sources", "project", "--strict-mcp-config",
                "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose", "--allowedTools",
@@ -230,6 +233,8 @@ def run_session(runner, prompt, limits):
 
     timer = threading.Timer(seconds, end, ["time budget"])
     timer.start()
+    # Stopping the runner ends the session but not the loop below: the tokens are spent, so they are still counted.
+    handlers = {s: signal.signal(s, lambda *_: end("interrupted")) for s in (signal.SIGINT, signal.SIGTERM)}
     for line in process.stdout:
         try:
             note_call(session, runner.tool, json.loads(line))
@@ -243,6 +248,8 @@ def run_session(runner, prompt, limits):
             end("token budget")
     process.wait()
     timer.cancel()
+    for number, handler in handlers.items():
+        signal.signal(number, handler)
     settle(session, runner)
     return session
 
@@ -255,8 +262,10 @@ def build_prompt(task, runner, handoff):
     if runner.level == 1:
         scope += f"Read only that file and: {files}. Do not run builds or tests; that is done for you.\nStop as soon as the file is saved."
     else:
+        listing = "\n".join(git("ls-files", "--", *task.edit).splitlines()[:150])
         scope += (f"Start with: {files}. Read the matching project skill first and nothing you do not need. Do not search the web. "
-                  "The checks run after you finish, so do not run the test suite. Finish with one sentence.")
+                  "The checks run after you finish, so do not run the test suite. Use your file tools instead of shell commands. "
+                  f"Finish with one sentence.\n\nFiles that exist now:\n{listing}")
     return "\n".join(filter(None, [task.text, scope, handoff]))
 
 
@@ -270,10 +279,13 @@ def write_handoff(task, session, failure):
     ]))
 
 
+NO_CHANGE = "No file was changed."
+
+
 def check(task, original):
     """Return what failed, or an empty string."""
     if snapshot(task) == original:
-        return "No file was changed."
+        return NO_CHANGE
     result = subprocess.run(task.verify, shell=True, cwd=ROOT, capture_output=True, text=True)
     return failures_only(result.stdout + result.stderr) or "The check failed." if result.returncode else ""
 
@@ -294,23 +306,34 @@ def run_level(runner, task, handoff):
         session = run_session(runner, build_prompt(task, runner, handoff), (left, runner.budget and runner.budget - used))
         sessions.append(session)
         strays = undo_strays(before, task)
-        failure = check(task, original)
+        try:
+            failure = "Interrupted." if session.ended == "interrupted" else check(task, original)
+        except (KeyboardInterrupt, SystemExit):
+            session.ended, failure = "interrupted", "Interrupted."
         handoff = write_handoff(task, session, failure)
         print(f"  Session {len(sessions)}: {session.ended}, {session.fresh():,} tokens in and out, checks {'failed' if failure else 'passed'}"
               + (f", undid {', '.join(strays)}" if strays else ""), flush=True)
-        if session.ended.endswith("budget") and runner.level > 1:
+        if session.ended == "interrupted" or runner.level > 1 and session.ended.endswith("budget"):
             break
 
     totals = Counter()
     for session in sessions:
         totals.update(session.total())
-    out_of_budget = runner.level > 1 and sessions[-1].ended.endswith("budget")
-    stopped = "checks passed" if not failure else sessions[-1].ended if out_of_budget else "checks failed"
+    ended = sessions[-1].ended
+    if not failure:
+        stopped = "checks passed"
+    elif ended == "interrupted" or runner.level > 1 and ended.endswith("budget"):
+        stopped = ended
+    elif failure == NO_CHANGE and runner.level > 1:
+        stopped = "nothing written"  # a denied permission or an outage: a bigger model would not help
+    else:
+        stopped = "checks failed"
     return {"id": uuid.uuid4().hex, "at": usage.now(), "kind": "scripted", "tool": runner.tool,
             "model": sessions[-1].model or "unknown", "task": task.name, "level": runner.level,
             **{k: totals[k] for k in ("tokens_in", "tokens_cached", "tokens_out")},
             "seconds": round(time.monotonic() - started), "sessions": len(sessions),
-            "session_ids": [s.id for s in sessions if s.id], "passed": not failure, "stopped": stopped}, handoff
+            "session_ids": [s.id for s in sessions if s.id],
+            "passed": None if stopped == "interrupted" else not failure, "stopped": stopped}, handoff
 
 
 def main():
@@ -322,6 +345,7 @@ def main():
     parser.add_argument("--budget", type=int, help="levels 2 and 3: stop at this many fresh tokens")
     parser.add_argument("--check-only", action="store_true", help="only show where the task would go")
     options = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
 
     task, records = load(options.task), usage.load()
     level, why = (options.level, "chosen by hand") if options.level else (2, "tool chosen by hand") if options.tool else route(task, records)

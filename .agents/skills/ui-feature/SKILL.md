@@ -19,7 +19,7 @@ Pattern: `UI/src/features/training/`.
 Never copy the same data into two of these.
 
 ## Steps
-1. API changed? Build it, then run `npm run api:types`. Never edit `schema.d.ts` or `routeTree.gen.ts`.
+1. API changed? Build it, then run `npm run api:types`. Never edit `schema.d.ts` or `routeTree.gen.ts`: `npm run check` updates the routes.
 2. Add the call to `src/api/client.ts` (Axios) and a query to `queries.ts`.
 3. Add the MSW handler to `src/mocks/handlers.ts` and its data to `data.ts`, typed with the API types.
 4. Build presentational parts with `ui-component`.

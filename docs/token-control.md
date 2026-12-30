@@ -28,6 +28,7 @@ flowchart TB
 | Choose the level or tool | `--level 3`, `--tool claude` |
 | See the numbers | `tools/usage.py report` |
 | Checks passed but the work is weak | `tools/usage.py reject <name>` |
+| The check itself was wrong | `tools/usage.py void <name>` |
 
 ## Levels and limits
 | Level | Tool | For | Limits |
@@ -39,6 +40,7 @@ flowchart TB
 - Budgets count fresh tokens: in plus out, without cached ones.
 - A budget is checked after each model call, so a run can end slightly above it.
 - Level 2 starts with Antigravity because its quota is separate from Claude's. After 10 runs of each, the one with fewer tokens per passed task goes first.
+- A run that writes nothing stops too: that is a denied permission or an outage, and a bigger model would hit the same wall.
 - A task moves up one level only when its checks fail. Reaching a budget stops it instead: that usually means the task is too big or unclear, and a bigger model would hide that.
 
 ## What is logged

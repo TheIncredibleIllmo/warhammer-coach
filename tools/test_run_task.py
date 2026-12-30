@@ -109,6 +109,20 @@ class RunTests(ToolTests):
         self.assertEqual((1, "token budget", None), (result.returncode, run["stopped"], run["escalated_to"]))
         self.assertIn("token budget", (self.repo / ".gemma/task.handoff.md").read_text())
 
+    def test_a_run_that_writes_nothing_stops_instead_of_moving_up(self):
+        self.fake("agy", agy_usage(10))
+        result = self.run_task("--level", "2")
+        [run] = self.ledger()
+        self.assertEqual((1, "nothing written", None), (result.returncode, run["stopped"], run["escalated_to"]))
+
+    def test_an_interrupted_run_is_logged_but_not_judged(self):
+        self.fake("claude", say({"type": "assistant", "session_id": "s", "message": {"id": "m", "usage": {"output_tokens": 9}}})
+                  + "os.kill(os.getppid(), 15)\ntime.sleep(30)\n")
+        self.run_task("--level", "3")
+        [run] = self.ledger()
+        self.assertEqual(("interrupted", None, 9), (run["stopped"], run["passed"], run["tokens_out"]))
+        self.assertIn("not judged", self.run_tool("usage.py", "report").stdout)
+
     def test_the_last_level_gives_up(self):
         self.fake("claude", WRONG)
         result = self.run_task("--level", "3")
@@ -176,6 +190,12 @@ class UsageTests(ToolTests):
         self.assertIn("| gemma | m | 1 | 100% | 110 |", self.run_tool("usage.py", "report").stdout)
         self.run_tool("usage.py", "reject", "t")
         self.assertIn("| gemma | m | 1 | 0% | no pass yet |", self.run_tool("usage.py", "report").stdout)
+
+    def test_a_wrong_check_does_not_count_against_the_model(self):
+        self.write_runs(10, passed=False)
+        self.run_tool("usage.py", "void", "t")
+        self.assertIn("| gemma | m | 10 | not judged |", self.run_tool("usage.py", "report").stdout)
+        self.assertIn("level 1", self.run_task("--check-only").stdout)
 
 
 class TrimTests(unittest.TestCase):

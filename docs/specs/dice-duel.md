@@ -46,4 +46,4 @@ In `UI/src/features/duel/`, route `/duel`. Read the `ui-design` skill first.
 - `DuelPage.tsx`: loading, error with retry, and a failed roll that can be tried again.
 - Route file `src/routes/duel.tsx`. A "Duel" link in the header before "Train".
 - MSW handlers and data for both endpoints.
-- A `Duel` page story in `App.stories.tsx` with one test that guesses and rolls, and one integration test in `app.test.tsx`.
+- A `Duel` page story in `src/app/App.stories.tsx` with one test that guesses and rolls, and one integration test in `src/app/app.test.tsx`.
