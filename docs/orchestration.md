@@ -2,11 +2,26 @@
 
 Claude Code leads: it plans, hands out, reviews and commits. It does not build what Gemma or Antigravity can build (the owner's rule, 2026-12-30). The owner is asked only for the items at the end of this page.
 
-| Agent | Give it | Keep away from |
+| Agent | Give it | Keep away from | Measured, 2026-12-30 |
+| :--- | :--- | :--- | :--- |
+| Claude Code | Specs, schema, hard queries, changes across repos, review, commits | Boilerplate others can do | |
+| Antigravity, or Claude Sonnet | Heavy work from a written spec: a slice, a feature, a bug fix | Changing the design | Fastest: under a minute for each judged task. Uses quota |
+| Cline + `gemma4:12b` | The easiest: one file with an exact recipe | Anything that needs two files or a decision | Slower, about 2.5 minutes. Free |
+
+Live numbers: `tools/usage.py report`. There are too few runs yet to rank them.
+
+## Roles
+A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in two places: a task names one with `role:`, and Claude Code reads the same files as subagents (`.claude/agents`).
+
+| Role | Job | Usually done by |
 | :--- | :--- | :--- |
-| Claude Code | Specs, schema, hard queries, new screens, review, commits | Boilerplate others can do |
-| Antigravity, or Claude Sonnet | One complete API slice or UI feature from a written spec | Changing the design |
-| Cline + `gemma4:12b` | One file: a story, a validator test, a text | Anything that needs two files or a decision |
+| `implementer` | Build from a spec, more than one file | Antigravity |
+| `tester` | Tests that fail when the code breaks | Gemma for one file, Antigravity for more |
+| `documenter` | Keep docs true and short | Gemma |
+| `translator` | English and Spanish texts | Gemma or Antigravity |
+| `reviewer` | Find faults, change nothing | Claude Code only |
+
+A new role needs a job that comes back often and that no role covers.
 
 `tools/run_task.py` picks the agent, sets its budget and logs the tokens. See [token-control.md](token-control.md).
 

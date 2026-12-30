@@ -223,6 +223,51 @@ class RunTests(ToolTests):
 
         self.assertEqual(before, (self.repo / "c.py").read_text())
 
+    def role(self, name, head="", body="You test."):
+        file = self.repo / f".agents/roles/{name}.md"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(f"---\nname: {name}\ndescription: x\nmodel: sonnet\n{head}---\n{body}\n")
+
+    def test_a_role_leads_the_prompt_and_is_logged(self):
+        self.role("tester", body="You are the tester.\n\n- Break it.")
+        self.fake("cline", "Path('.gemma/prompt.txt').write_text(' '.join(sys.argv[1:]))\nPath('a.py').write_text('done')\n" + gemma_usage(100) + DONE)
+        result = self.run_task(task=TASK.replace("edit:", "role: tester\nedit:", 1))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        prompt = (self.repo / ".gemma/prompt.txt").read_text()
+        self.assertIn("You are the tester.\n\n- Break it.\n", prompt)
+        self.assertNotIn("description: x", prompt)
+        self.assertEqual("tester", self.ledger()[0]["role"])
+
+    def test_a_role_can_set_the_level_and_the_task_can_override_it(self):
+        self.role("implementer", head="level: 2\n")
+        task = TASK.replace("edit:", "role: implementer\nedit:", 1)
+
+        self.assertIn("level 2, set by the role implementer", self.run_task("--check-only", task=task).stdout)
+        self.assertIn("level 1, set in the task", self.run_task("--check-only", task=task.replace("edit:", "level: 1\nedit:", 1)).stdout)
+
+    def test_an_unknown_role_and_one_that_only_reads_do_not_start(self):
+        self.role("tester")
+        self.role("reviewer", head="tools: Read, Grep, Glob, Bash\n")
+
+        unknown = self.run_task("--check-only", task=TASK.replace("edit:", "role: painter\nedit:", 1))
+        self.assertIn("There is no role painter. Known: reviewer, tester", unknown.stderr)
+        self.assertNotEqual(0, unknown.returncode)
+        reads = self.run_task("--check-only", task=TASK.replace("edit:", "role: reviewer\nedit:", 1))
+        self.assertIn("reviewer may not edit files", reads.stderr)
+
+    def test_the_report_shows_who_is_good_at_what(self):
+        self.write_runs(2, True)
+        file = self.repo / ".usage/runs.jsonl"
+        lines = [json.loads(line) for line in file.read_text().splitlines()]
+        lines[0]["role"] = "tester"
+        file.write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+        out = self.run_tool("usage.py", "report").stdout
+        self.assertIn("## Roles", out)
+        self.assertIn("| tester | gemma | 1 | 100% | 110 | 5s |", out)
+        self.assertIn("| none | gemma | 1 | 100% | 110 | 5s |", out)
+
     def test_routing_by_size(self):
         self.assertIn("level 1", self.run_task("--check-only").stdout)
         self.assertIn("level 2, edits more than one file", self.run_task("--check-only", task=TASK.replace("edit: a.py", "edit: a.py, b.py")).stdout)

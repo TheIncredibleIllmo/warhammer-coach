@@ -26,6 +26,7 @@ flowchart TB
 | Run a task | `tools/run_task.py docs/tasks/<name>.md` |
 | Only see where it would go | add `--check-only` |
 | Choose the level or tool | `--level 3`, `--tool claude` |
+| Say how the job is done | `role: tester` in the header of the task. Roles are in `.agents/roles/` |
 | See the numbers | `tools/usage.py report` |
 | Checks passed but the work is weak | `tools/usage.py reject <name>` |
 | The check itself was wrong | `tools/usage.py void <name>` |
@@ -46,7 +47,7 @@ flowchart TB
 ## What is logged
 One line per tool and task, or per session and model, in `.usage/runs.jsonl`. It is git-ignored and stays on this computer.
 
-Tool, model, task name, level, tokens in, cached and out, seconds, sessions, passed, why it stopped, where it moved, session ids. **Never** prompts, file contents, command output or secrets.
+Tool, model, task name, role, level, tokens in, cached and out, seconds, sessions, passed, why it stopped, where it moved, session ids. **Never** prompts, file contents, command output or secrets.
 
 | Source | Where the numbers come from |
 | :--- | :--- |
@@ -63,6 +64,7 @@ Interactive sessions are recorded by a `SessionEnd` hook in Claude Code. Antigra
 ## Reading the report
 **Tokens per passed task** is the number to lower. It counts failed runs too, so a cheap model that fails often looks as expensive as it is.
 
+**Roles** shows the same numbers for each role and tool: who is good at what. Runs without a role show as `none`.
 | You see | Do |
 | :--- | :--- |
 | Low pass rate at level 1 | Clearer tasks, one better example. Below 50% after 10 runs, tasks start at level 2 by themselves |

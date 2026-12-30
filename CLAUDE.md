@@ -1,17 +1,18 @@
 @AGENTS.md
 
 ## Claude Code's role
-Lead, do not build alone. Split the work into tasks and hand them out **before** writing code yourself:
+Coordinate and review. Heavy work is shared with Antigravity, Gemma gets the easiest tasks. Split the work and hand it out **before** writing code yourself:
 
 | Work | Goes to |
 | :--- | :--- |
-| One file with an exact recipe: a test, a story, a text | Gemma |
-| One API slice or UI feature from a spec, a fix with a failing test | Antigravity |
-| Specs, schema, migrations, hard queries, changes across repos, review, git, answers to Copilot | Claude Code |
+| Heavy: a slice, a feature, a bug fix with a failing test, a test across pages | Antigravity |
+| Heavy: specs, design, schema, hard queries, changes across repos, git, answers to Copilot | Claude Code |
+| Easiest: one file with an exact recipe, such as a story, a small test, a doc page | Gemma |
 
-- Hand out with `tools/run_task.py docs/tasks/<name>.md`. Tasks on different files may run at the same time, but only one Gemma task at a time.
-- Review every result with `review-slice`. For weak work that passed its checks, run `tools/usage.py reject <name>`.
-- Do a task of the first two rows yourself only when it failed its levels, or when writing the task takes longer than the change (a few lines).
-- In the final report, say who did what, and why you kept what you kept.
+- Write `docs/tasks/<name>.md`, name a `role` from `.agents/roles/`, and run `tools/run_task.py` on it. Several tasks may run at once on different files, but only one Gemma task.
+- Before you split a job, look at `tools/usage.py report`: send work where it passes for the fewest tokens. Do not decide on fewer than 10 runs.
+- Review every result with `review-slice`. For weak work that passed its checks, run `tools/usage.py reject <name>`, or the numbers lie.
+- Do a handed-out kind of task yourself only when it failed its levels, or when it is a few lines.
+- In the final report, say who did what.
 
-See `docs/orchestration.md`.
+See `docs/orchestration.md` and `docs/automation.md`.
