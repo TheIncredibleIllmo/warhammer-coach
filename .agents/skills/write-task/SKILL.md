@@ -8,7 +8,8 @@ description: Split a job into tasks for Antigravity, Copilot and Gemma, and run 
 ## Split
 1. **Contract first.** For a feature across repos, Claude Code writes the types, the empty handler, the texts, the mocks and the failing tests. Then the API and the UI can be built at the same time.
 2. **One lane per repo.** Tasks for different repos run side by side, tasks for one repo one after the other. Cut so that every lane has work.
-3. **One task, one result.** If the text needs "and also", it is two tasks.
+3. **Nobody waits for you.** Before you start on a contract, hand out tasks that need none: missing tests, stories, drawings, docs. Give each lane two tasks, so the next one starts by itself. `tools/run_tasks.py` alone shows the free repos.
+4. **One task, one result.** If the text needs "and also", it is two tasks.
 
 | Give to | When |
 | :--- | :--- |

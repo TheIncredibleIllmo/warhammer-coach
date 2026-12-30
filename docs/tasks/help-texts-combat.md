@@ -2,7 +2,7 @@
 role: translator
 edit: API/src/Api/Features/Lessons/AttackSteps.cs, API/src/Api/Features/Lessons/Content/CombatLessons.cs, API/src/Api/Features/Lessons/Content/FirstTurnLesson.cs, API/src/Api/Features/Lessons/Content/UnitLesson.cs
 read: API/src/Api/Features/Lessons/Step.cs, API/tests/Api.UnitTests/HelpTests.cs, docs/spanish.md
-verify: cd API && dotnet build && (dotnet test --project tests/Api.UnitTests --filter-class "*HelpTests" --filter-class "*LessonTests" --filter-class "*LanguageTests" 2>&1 > ../.gemma/help-texts-combat.log; ! grep -E "^failed .*\"(shoot|charge|fight|first-turn|unit)\"" ../.gemma/help-texts-combat.log)
+verify: cd API && dotnet build && (dotnet test --project tests/Api.UnitTests --filter-class "*HelpTests" --filter-class "*LessonTests" --filter-class "*LanguageTests" > ../.gemma/help-texts-combat.log 2>&1; ! grep -E "^failed .*\"(shoot|charge|fight|first-turn|unit)\"" ../.gemma/help-texts-combat.log)
 ---
 Beginners told us that a question only names a section of the rules. So every question of a lesson gets a help text that the player can open before answering.
 

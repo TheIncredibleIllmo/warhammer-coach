@@ -14,6 +14,7 @@ up() {
     devtunnel port create "$name" -p "$port" --protocol http >/dev/null
   fi
   pkill -f "devtunnel host $name" 2>/dev/null || true
+  mkdir -p "$here/.gemma"
   nohup devtunnel host "$name" > "$here/.gemma/tunnel.log" 2>&1 &
   for _ in $(seq 1 30); do
     if devtunnel show "$name" 2>/dev/null | grep -q "Connect via browser"; then break; fi

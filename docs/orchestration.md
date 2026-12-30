@@ -24,6 +24,15 @@ flowchart LR
   docs --> review
   review --> e2e[e2e lane]
 ```
+**Nobody idles** (the owner's rule). Each agent has a running task and a ready one behind it. While Claude Code writes a contract, the others work through a stock of tasks that need none: missing tests, stories, drawings, docs. Whoever finishes gets the next task before anything else is done.
+
+| When | Claude Code does |
+| :--- | :--- |
+| A session starts | `tools/run_tasks.py` shows the free repos. Hand out the stock first, then plan |
+| A task ends | Start the next one in that repo, then review |
+| Two agents are free but only one repo is | Two tasks in one repo break each other's build. Give the second agent the shared repo or tests elsewhere |
+| No task is ready | Look in this order: open findings, missing tests, pages without a story, docs that are behind, the roadmap |
+
 `tools/run_tasks.py` runs different repos side by side and one repo in order, because two agents would break each other's build. When a task fails, only its own lane stops. A lock in `run_task.py` holds even when two people start tasks by hand.
 
 ## Roles
@@ -83,7 +92,7 @@ flowchart TB
 | Two agents edit one file | The second is refused and told who has it |
 | A shell command names a claimed file and would change it | Refused |
 | Claude Code changes files with a script while tasks run | It claims them first: `tools/claims.py take <file>`. Unclaimed changes in the same repo count as strays: they are undone, with a copy in `.gemma/strays` |
-| `git stash`, `checkout`, `restore`, `reset`, `merge`, `pull` while another agent is working | Refused: they change everybody's files |
+| `git stash`, `checkout`, `restore`, `reset`, `merge`, `pull` in a repo where another agent is working | Refused: they change everybody's files there. In other repos it is fine |
 | Someone, you included, changes a file an agent is working on | The agent must read it again before its next change |
 | A commit contains a file another agent is changing | Refused |
 | `run_task.py` gets a task whose files are in use | It does not start |

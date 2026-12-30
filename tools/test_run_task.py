@@ -278,6 +278,7 @@ class RunTests(ToolTests):
             (self.top / "ui.md").write_text(TASK.replace("a.py", "UI/a.py"))
             waiting = subprocess.Popen([sys.executable, TOOLS / "run_task.py", str(self.top / "ui.md")],
                                        stdout=subprocess.PIPE, text=True, env=self.env)
+            self.assertEqual("Free: shared\n", self.run_tool("run_tasks.py").stdout)
             self.assertIn("level 1", waiting.stdout.readline())
             self.assertIn("Waiting: another task is at work in UI", waiting.stdout.readline())
         waiting.communicate(timeout=30)
@@ -330,6 +331,26 @@ class RunTests(ToolTests):
         self.run_task("--tool", "copilot")
 
         self.assertEqual([900, 0], [run["tokens_in"] for run in self.ledger()])
+
+    def test_a_copilot_usage_file_with_another_shape_leaves_counts_at_zero(self):
+        for report in ({"modelMetrics": []}, {"modelMetrics": {"terra": {"usage": None}}},
+                       {"modelMetrics": {"terra": {"usage": {"inputTokens": "10", "outputTokens": 5}}}}):
+            with self.subTest(report):
+                (self.repo / "a.py").write_text("start\n")
+                self.fake("copilot", DONE + f"Path(sys.argv[sys.argv.index('--usage-output-file') + 1]).write_text(json.dumps({report!r}))\n")
+                result = self.run_task("--tool", "copilot")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                run = self.ledger()[-1]
+                self.assertEqual((0, 0, 0), (run["tokens_in"], run["tokens_cached"], run["tokens_out"]))
+
+    def test_copilot_cli_env_is_set_only_for_copilot(self):
+        self.env["COPILOT_CLI"] = "1"
+        self.fake("copilot", "assert os.environ.get('COPILOT_CLI') == '1'\n" + DONE + copilot_usage(100))
+        self.assertEqual(0, self.run_task("--tool", "copilot").returncode)
+
+        (self.repo / "a.py").write_text("start\n")
+        self.fake("agy", "assert 'COPILOT_CLI' not in os.environ\n" + DONE + agy_usage(100))
+        self.assertEqual(0, self.run_task("--tool", "antigravity").returncode)
 
     def test_level_two_first_tries_the_tool_it_knows_least_about(self):
         self.write_runs(1, True, tool="antigravity", level=2)

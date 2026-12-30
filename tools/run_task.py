@@ -299,15 +299,22 @@ def settle_copilot(session):
         COPILOT_USAGE.unlink(missing_ok=True)
     if not isinstance(report, dict):
         return
-    if isinstance(report.get("totalNanoAiu"), (int, float)):
-        session.credits = report["totalNanoAiu"] / 10**9
-    metrics = report.get("modelMetrics") or {}
+    nano = report.get("totalNanoAiu")
+    if isinstance(nano, (int, float)) and not isinstance(nano, bool):
+        session.credits = nano / 10**9
+    metrics = report.get("modelMetrics")
+    if not isinstance(metrics, dict):
+        return
     totals = {}
     for model, info in metrics.items():
-        u = (info or {}).get("usage") or {}
-        cached = u.get("cacheReadTokens", 0)
-        totals[model] = {"tokens_in": u.get("inputTokens", 0) - cached, "tokens_cached": cached,
-                         "tokens_out": u.get("outputTokens", 0)}
+        u = info.get("usage") if isinstance(info, dict) else None
+        if not isinstance(u, dict):
+            continue
+        values = [u.get(k, 0) for k in ("inputTokens", "cacheReadTokens", "outputTokens")]
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in values):
+            return
+        tokens_in, cached, tokens_out = values
+        totals[model] = {"tokens_in": tokens_in - cached, "tokens_cached": cached, "tokens_out": tokens_out}
     if totals:
         session.model = max(totals, key=lambda m: totals[m]["tokens_out"])
         session.calls = totals
@@ -343,9 +350,13 @@ def run_session(runner, prompt, limits):
     if runner.tool == "copilot":
         WORK.mkdir(exist_ok=True)
         COPILOT_USAGE.unlink(missing_ok=True)
+    env = {**os.environ, "CLINE_TRUST_WORKSPACE": "1", "COACH_SCRIPTED": "1"}
+    if runner.tool == "copilot":
+        env["COPILOT_CLI"] = "1"
+    else:
+        env.pop("COPILOT_CLI", None)
     process = subprocess.Popen(command_for(runner, prompt), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                               stdin=subprocess.DEVNULL, text=True, start_new_session=True,
-                               env={**os.environ, "CLINE_TRUST_WORKSPACE": "1", "COACH_SCRIPTED": "1"})
+                               stdin=subprocess.DEVNULL, text=True, start_new_session=True, env=env)
 
     def end(reason):
         if session.ended != "finished":

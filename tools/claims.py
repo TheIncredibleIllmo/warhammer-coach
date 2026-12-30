@@ -18,6 +18,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+import repos
+
 ROOT = Path(os.environ.get("COACH_ROOT") or Path(__file__).resolve().parents[1])
 STORE = ROOT / ".gemma/claims.json"
 RELEASED = ROOT / ".gemma/released.json"
@@ -27,7 +29,7 @@ KEEP_RELEASED = 60 * 60  # seconds to remember released files
 # Shell commands that can change a file they name, and git commands that can change any file.
 WRITES = re.compile(r"(?<![=\-\d&])>(?!&|\s*/dev/null)|\b(?:sed\s+-\w*i|tee|mv|cp|rm|truncate|patch|git\s+(?:apply|rm|mv))\b"
                     r"|(?<!\.)\b(?:python3?|node|ruby|perl|bash|sh)\s+(?!-m\s+(?:unittest|pytest)\b)\S")
-SWEEPS = re.compile(r"\bgit(?:\s+-C\s+\S+)?\s+(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
+SWEEPS = re.compile(r"\bgit(?:\s+-C\s+(\S+))?\s+(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
 
 
 @contextmanager
@@ -97,12 +99,29 @@ def take(owner, names):
     return ""
 
 
-def shell(owner, command):
+def swept(command, cwd):
+    """The repos whose files a git command in here can change at once. None when the text does not show it for sure."""
+    places = [m.group(1) or "." for m in SWEEPS.finditer(command)]
+    if places and re.search(r"\b(?:cd|pushd)\b", command) or any(re.search(r"[$`'\"~*]", p) for p in places):
+        return None
+    found = set()
+    for place in places:
+        folder = (Path(cwd or ROOT) / place).resolve()
+        if not folder.is_relative_to(ROOT.resolve()):
+            return None
+        found.add(repos.home(f"{folder.relative_to(ROOT.resolve()).as_posix()}/")[0])
+    return found
+
+
+def shell(owner, command, cwd=None):
     """The same for a shell command, as far as its text shows what it changes."""
+    sweeps = swept(command, cwd)
     with opened() as claims:
         others = {n: c for n, c in claims.items() if c["owner"] != owner}
         named = {n: c for n, c in others.items() if mentions(command, n)}
-        hit = others if SWEEPS.search(command) else named if WRITES.search(command) else {}
+        hit = {n: c for n, c in others.items() if sweeps is None or repos.home(n)[0] in sweeps}
+        if WRITES.search(command):
+            hit |= named
         if hit:
             return refusal([describe(n, c) for n, c in hit.items()])
         for claim in claims.values():
@@ -180,7 +199,8 @@ def protected(owner, since=0):
 
 def main():
     if sys.argv[1:2] == ["take"] and len(sys.argv) > 2:
-        owner = os.environ.get("COACH_OWNER") or f"claude:{os.environ.get('CLAUDE_CODE_SESSION_ID', '')[-12:]}"
+        session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+        owner = os.environ.get("COACH_OWNER") or (f"claude:{session[-12:]}" if session else f"shell:{os.getppid()}")
         if problem := take(owner, sys.argv[2:]):
             sys.exit(problem)
     elif sys.argv[1:2] == ["release"] and len(sys.argv) == 3:

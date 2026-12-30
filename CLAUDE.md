@@ -10,6 +10,7 @@ Coordinate and review. Antigravity and Copilot build, Gemma gets the easiest tas
 | Easiest: one new file, or one edit in one place, with an exact recipe: a story, a small test, a text | Gemma |
 
 - Write `docs/tasks/<name>.md`, name a `role` from `.agents/roles/`, and run `tools/run_tasks.py` on all of them. Different repos run side by side, one repo is one lane. Only one Gemma task at a time.
+- **Nobody idles.** Antigravity, Copilot and Gemma always have a running task and a ready one behind it. Keep a small stock of tasks that need no contract: tests, stories, drawings, docs. Hand those out **before** you write a contract. `tools/run_tasks.py` without a name shows which repos are free.
 - A failed task is tried again twice at most, by the runner. Then you take it over. Never hand it out a fourth time.
 - Before you edit a file while tasks run, claim it: `tools/claims.py take <file>`.
 - Before you split a job, look at `tools/usage.py report`: send work where it passes for the fewest tokens. Do not decide on fewer than 10 runs, and compare tools by `With cached`. When the check or the task text was wrong, run `tools/usage.py void <name>`: that is not the model's failure.

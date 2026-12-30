@@ -2,7 +2,7 @@
 role: translator
 edit: API/src/Api/Features/Lessons/Content/SetupLesson.cs, API/src/Api/Features/Lessons/Content/TurnLesson.cs, API/src/Api/Features/Lessons/Content/CommandLesson.cs, API/src/Api/Features/Lessons/Content/MoveLesson.cs, API/src/Api/Features/Lessons/Content/ObjectiveLesson.cs, API/src/Api/Features/Lessons/Content/StratagemLesson.cs
 read: API/src/Api/Features/Lessons/Step.cs, API/tests/Api.UnitTests/HelpTests.cs, docs/spanish.md
-verify: cd API && dotnet build && (dotnet test --project tests/Api.UnitTests --filter-class "*HelpTests" --filter-class "*LessonTests" --filter-class "*LanguageTests" 2>&1 > ../.gemma/help-texts-rounds.log; ! grep -E "^failed .*\"(setup|turn|command|move|objective|stratagems)\"" ../.gemma/help-texts-rounds.log)
+verify: cd API && dotnet build && (dotnet test --project tests/Api.UnitTests --filter-class "*HelpTests" --filter-class "*LessonTests" --filter-class "*LanguageTests" > ../.gemma/help-texts-rounds.log 2>&1; ! grep -E "^failed .*\"(setup|turn|command|move|objective|stratagems)\"" ../.gemma/help-texts-rounds.log)
 ---
 Beginners told us that a question only names a section of the rules. So every question of a lesson gets a help text that the player can open before answering.
 

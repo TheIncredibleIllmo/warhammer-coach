@@ -134,7 +134,7 @@ def collision(agent, event):
     if changed := claims.crashed(owner):
         return (f"Collision: {', '.join(changed)} changed since your last edit, and not by you. "
                 "Read it again, keep the other change, then repeat this step.")
-    return claims.take(owner, files) if files else next(filter(None, (claims.shell(owner, c) for c in commands(args))), "")
+    return claims.take(owner, files) if files else next(filter(None, (claims.shell(owner, c, event.get("cwd")) for c in commands(args))), "")
 
 
 def pre(agent, event):

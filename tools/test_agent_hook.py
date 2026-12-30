@@ -184,6 +184,16 @@ class CollisionTests(HookTests):
 
         self.assertEqual("", self.edit("two", "a.md"))
 
+    def test_two_callers_without_a_session_cannot_take_the_same_file(self):
+        take = [sys.executable, "-c", "import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))",
+                sys.executable, str(self.repo / "tools/claims.py"), "take", "a.md"]
+        first = subprocess.run(take, env=self.env, capture_output=True, text=True)
+        second = subprocess.run(take, env=self.env, capture_output=True, text=True)
+
+        self.assertEqual(0, first.returncode, first.stderr)
+        self.assertNotEqual(0, second.returncode)
+        self.assertIn("shell:", second.stderr)
+
     def test_a_change_behind_the_agents_back_is_reported_once(self):
         self.edit("one", "a.md")
         self.write("a.md", "by somebody in an editor")
@@ -208,6 +218,22 @@ class CollisionTests(HookTests):
         for command in ("cat docs/a.md", "python3 -m unittest docs/a.md", "cat fix.sh docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
             with self.subTest(command):
                 self.assertEqual("", self.shell("two", command))
+
+    def test_a_git_command_only_disturbs_the_repo_it_works_in(self):
+        for part in ("API", "UI"):
+            subprocess.run(["git", "init", "-q", str(self.repo / part)], check=True)
+        self.edit("one", "API/src/a.cs")
+        in_ui = {"session_id": "two", "tool_name": "Bash", "cwd": str(self.repo / "UI")}
+
+        for command in ("git -C UI stash", "git checkout main", "git -C UI switch main && git -C UI pull"):
+            with self.subTest(command):
+                self.assertEqual("", self.shell("two", command))
+        self.assertEqual("", self.ask({**in_ui, "tool_input": {"command": "git stash"}}))
+        for command in ("git -C API stash", "git -C UI pull; git -C API pull", "cd API && git stash",
+                        'git -C "$PART" stash', "git -C ../elsewhere reset"):
+            with self.subTest(command):
+                self.assertIn("API/src/a.cs is being changed", self.shell("two", command))
+        self.assertIn("is being changed", self.ask({**in_ui, "tool_input": {"command": "git -C ../API stash"}}))
 
     def test_a_scripted_task_stays_inside_its_files(self):
         self.write(".gemma/claims.json", json.dumps({"src": {"owner": "task:t:1", "at": 4e9, "sum": None}}))
