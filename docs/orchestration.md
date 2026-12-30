@@ -28,7 +28,36 @@ flowchart TB
   commit --> push{{Owner approves the push}}
 ```
 
-Only one agent works in a folder at a time. For parallel work, give each its own `git worktree`.
+## Two agents at once
+Agents may share the folder, but never a file. `tools/claims.py` keeps track and the hooks enforce it.
+
+```mermaid
+flowchart TB
+  edit[Agent wants to change a file] --> free{Claimed by<br/>another agent?}
+  free -->|yes| refuse[Refused: who has it, since when]
+  free -->|no| same{Changed since this<br/>agent's last edit?}
+  same -->|yes| reread[Refused once: read it again]
+  same -->|no| claim[File is claimed, change goes ahead]
+  claim --> done[Agent finishes and its checks pass] --> release[Claims are freed]
+  claim --> silent[No sign of life for 30 minutes] --> release
+```
+
+| Situation | What happens |
+| :--- | :--- |
+| Two agents edit one file | The second is refused and told who has it |
+| A shell command names a claimed file and would change it | Refused |
+| `git stash`, `checkout`, `restore`, `reset`, `merge`, `pull` while another agent is working | Refused: they change everybody's files |
+| Someone, you included, changes a file an agent is working on | The agent must read it again before its next change |
+| A commit contains a file another agent is changing | Refused |
+| `run_task.py` gets a task whose files are in use | It does not start |
+| A scripted task edits outside its `edit` list | Refused. What still slips through is undone, except another agent's files |
+| An agent crashes | Its claims end after 30 minutes, or at once with `tools/claims.py release <file>` |
+
+`tools/claims.py` lists who is changing what. For large parallel work still give each agent its own `git worktree`: claims stop two agents from overwriting a file, not from making changes that do not fit together. The build and tests at each commit catch those.
+
+Limits: a script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Cline ends its run when a step is refused; `run_task.py` then starts a new session.
+
+Tried for real on 2026-12-30: with a file held by Claude Code, Antigravity and Cline were each asked to change it. Both were refused and the file stayed as it was.
 
 ## Prompts
 Skills are the slash commands in all three tools.
@@ -48,6 +77,7 @@ All logic is in `.agents/hooks/agent_hook.py`.
 | Ask before a commit | no, it leads | yes | yes | no |
 | Format edited C#, TypeScript and CSS | yes | yes | yes | no |
 | Build, lint and test before finishing | yes | yes | `run_task.py` does it | at commit |
+| Refuse a file another agent is changing | yes | yes | yes | yes |
 | Refuse data files in a commit | no | no | no | yes |
 | Log tokens at the end | yes | yes | `run_task.py` does it | no |
 

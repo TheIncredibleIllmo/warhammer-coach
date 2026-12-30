@@ -1,29 +1,56 @@
-"""The commit check, run for real in a throwaway repository: python3 -m unittest discover tools"""
+"""The hook, run for real in a throwaway repository: python3 -m unittest discover tools"""
 import json
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-HOOK = Path(__file__).resolve().parents[1] / ".agents/hooks/agent_hook.py"
+ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = (".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
            "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG")
 PUBLIC = (".env.example", "appsettings.Development.json", "README.md", "src/environment.ts")
 
 
-class CommitTests(unittest.TestCase):
-    def commit_check(self, name):
-        with tempfile.TemporaryDirectory() as folder:
-            hook, file = Path(folder, ".agents/hooks/agent_hook.py"), Path(folder, name)
-            hook.parent.mkdir(parents=True)
-            shutil.copy(HOOK, hook)
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text("x")
-            subprocess.run(["git", "init", "-q"], cwd=folder, check=True)
-            subprocess.run(["git", "add", "-f", "--", name], cwd=folder, check=True)
-            return subprocess.run([sys.executable, hook, "git", "commit"], cwd=folder, capture_output=True, text=True)
+class HookTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.repo = Path(folder.name).resolve()
+        for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/trim.py"):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, self.repo / name)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_"))}
+        for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
+            subprocess.run(["git", *command], cwd=self.repo, check=True)
+
+    def hook(self, *args, event=None, env=None):
+        return subprocess.run([sys.executable, self.repo / ".agents/hooks/agent_hook.py", *args], cwd=self.repo,
+                              input=json.dumps(event or {}), capture_output=True, text=True, env={**self.env, **(env or {})})
+
+    def ask(self, event, name="pre", env=None):
+        """Send a Claude event. Returns the reason it was refused, or an empty string."""
+        result = self.hook("claude", name, event=event, env=env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        answer = json.loads(result.stdout).get("hookSpecificOutput", {})
+        return answer.get("permissionDecisionReason", "") if answer.get("permissionDecision") == "deny" else ""
+
+    def write(self, name, text="x"):
+        file = self.repo / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(text)
+
+
+class CommitTests(HookTests):
+    def commit_check(self, name, env=None):
+        self.write(name)
+        subprocess.run(["git", "add", "-f", "--", name], cwd=self.repo, check=True)
+        result = self.hook("git", "commit", env=env)
+        subprocess.run(["git", "rm", "-qf", "--cached", "--", name], cwd=self.repo, check=True)
+        return result
 
     def test_private_files_are_refused(self):
         for name in PRIVATE:
@@ -37,22 +64,141 @@ class CommitTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(0, self.commit_check(name).returncode)
 
+    def test_a_file_another_agent_is_changing_is_refused(self):
+        self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}))
 
-class GuardTests(unittest.TestCase):
+        self.assertIn("notes.md is being changed by claude:one", self.commit_check("notes.md").stderr)
+        self.assertEqual(0, self.commit_check("notes.md", env={"CLAUDE_CODE_SESSION_ID": "one"}).returncode)
+        self.assertEqual(0, self.commit_check("other.md").returncode)
+
+
+class GuardTests(HookTests):
     def decision(self, command):
-        event = json.dumps({"tool_input": {"command": command}})
-        result = subprocess.run([sys.executable, HOOK, "claude", "pre"], input=event, capture_output=True, text=True)
-        return json.loads(result.stdout).get("hookSpecificOutput", {}).get("permissionDecision")
+        return self.ask({"tool_name": "Bash", "tool_input": {"command": command}})
 
     def test_every_way_to_force_a_clean_is_blocked(self):
         for flags in ("-f", "-fd", "-fdx", "-xdf", "-d -f", "-d --force", "--force"):
             with self.subTest(flags):
-                self.assertEqual("deny", self.decision(f"git clean {flags}"))
+                self.assertIn("git clean", self.decision(f"git clean {flags}"))
 
     def test_a_dry_run_is_allowed(self):
         for flags in ("-n", "-nd", "--dry-run"):
             with self.subTest(flags):
-                self.assertIsNone(self.decision(f"git clean {flags}"))
+                self.assertEqual("", self.decision(f"git clean {flags}"))
+
+    def test_the_guard_works_without_the_claims_tool(self):
+        (self.repo / "tools/claims.py").unlink()
+
+        self.assertIn("hard reset", self.decision("git reset --hard"))
+
+
+class CollisionTests(HookTests):
+    """Two Claude sessions, "one" and "two", in the same folder."""
+
+    def edit(self, session, name, text=None):
+        """A whole edit: ask, write, report. Returns the refusal, if any."""
+        event = {"session_id": session, "tool_name": "Edit", "tool_input": {"file_path": str(self.repo / name)}}
+        if refused := self.ask(event):
+            return refused
+        self.write(name, text or f"by {session}")
+        self.ask(event, "post")
+        return ""
+
+    def shell(self, session, command, run=False):
+        event = {"session_id": session, "tool_name": "Bash", "tool_input": {"command": command}}
+        if refused := self.ask(event):
+            return refused
+        if run:
+            subprocess.run(command, shell=True, cwd=self.repo, check=True)
+        self.ask(event, "post")
+        return ""
+
+    def test_the_second_agent_is_refused_until_the_first_is_done(self):
+        self.assertEqual("", self.edit("one", "a.md"))
+        self.assertEqual("", self.edit("one", "a.md"))
+        self.assertIn("a.md is being changed by claude:one", self.edit("two", "a.md"))
+        self.assertEqual("by one", (self.repo / "a.md").read_text())
+        self.assertEqual("", self.edit("two", "b.md"))
+
+        self.ask({"session_id": "one"}, "stop")
+
+        self.assertEqual("", self.edit("two", "a.md"))
+
+    def test_every_tool_sees_the_same_claims(self):
+        self.edit("one", "a.md")
+        agy = self.hook("agy", "pre", event={"conversationId": "x", "toolCall": {"name": "edit_file", "args": {"Path": "a.md"}}})
+        cline = self.hook("cline", "pre", event={"taskId": "y", "tool_call": {"name": "editor", "input": {"path": "a.md"}}})
+
+        self.assertEqual("deny", json.loads(agy.stdout)["decision"])
+        self.assertTrue(json.loads(cline.stdout)["cancel"])
+
+    def test_reading_claims_nothing_and_is_never_refused(self):
+        self.write("a.md")
+        read = {"tool_name": "Read", "tool_input": {"file_path": "a.md"}}
+        self.assertEqual("", self.ask({**read, "session_id": "one"}))
+        self.assertEqual("", self.edit("two", "a.md"))
+        self.assertEqual("", self.ask({**read, "session_id": "one"}))
+
+    def test_only_one_of_many_wins_a_race(self):
+        event = {"tool_name": "Edit", "tool_input": {"file_path": "a.md"}}
+        with ThreadPoolExecutor(12) as pool:
+            answers = list(pool.map(lambda n: self.ask({**event, "session_id": f"agent-{n}"}), range(12)))
+
+        self.assertEqual(1, answers.count(""))
+
+    def test_a_crashed_agent_loses_its_claim(self):
+        self.edit("one", "a.md")
+        store = self.repo / ".gemma/claims.json"
+        claims = json.loads(store.read_text())
+        claims["a.md"]["at"] -= 31 * 60
+        store.write_text(json.dumps(claims))
+
+        self.assertEqual("", self.edit("two", "a.md"))
+
+    def test_the_owner_can_free_a_file_by_hand(self):
+        self.edit("one", "a.md")
+        subprocess.run([sys.executable, self.repo / "tools/claims.py", "release", "a.md"], env=self.env, check=True, capture_output=True)
+
+        self.assertEqual("", self.edit("two", "a.md"))
+
+    def test_a_change_behind_the_agents_back_is_reported_once(self):
+        self.edit("one", "a.md")
+        self.write("a.md", "by somebody in an editor")
+
+        self.assertIn("a.md changed since your last edit", self.edit("one", "a.md"))
+        self.assertEqual("by somebody in an editor", (self.repo / "a.md").read_text())
+        self.assertEqual("", self.edit("one", "a.md"))
+
+    def test_an_agents_own_shell_change_is_no_collision(self):
+        self.edit("one", "a.md")
+
+        self.assertEqual("", self.shell("one", "echo more >> a.md", run=True))
+        self.assertEqual("", self.edit("one", "a.md"))
+
+    def test_shell_commands_that_change_a_claimed_file_are_refused(self):
+        self.edit("one", "docs/a.md")
+        for command in ("sed -i '' s/a/b/ docs/a.md", "cd docs && echo x > a.md", "rm ./docs/a.md", f"cp b.md {self.repo}/docs/a.md",
+                        "git stash", "git checkout main", "git checkout -- docs/b.md", "git pull"):
+            with self.subTest(command):
+                self.assertIn("docs/a.md is being changed", self.shell("two", command))
+        for command in ("cat docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
+            with self.subTest(command):
+                self.assertEqual("", self.shell("two", command))
+
+    def test_a_scripted_task_stays_inside_its_files(self):
+        self.write(".gemma/claims.json", json.dumps({"src": {"owner": "task:t:1", "at": 4e9, "sum": None}}))
+        task = {"COACH_OWNER": "task:t:1"}
+        event = {"session_id": "any", "tool_name": "Edit"}
+
+        self.assertEqual("", self.ask({**event, "tool_input": {"file_path": "src/a.ts"}}, env=task))
+        self.assertIn("Outside this task", self.ask({**event, "tool_input": {"file_path": "docs/a.md"}}, env=task))
+        self.assertIn("src is being changed by task:t:1", self.ask({**event, "tool_input": {"file_path": "src/b.ts"}}))
+
+    def test_files_outside_the_repository_are_not_claimed(self):
+        event = {"tool_name": "Write", "tool_input": {"file_path": "/elsewhere/a.md"}}
+
+        self.assertEqual("", self.ask({**event, "session_id": "one"}))
+        self.assertEqual("", self.ask({**event, "session_id": "two"}))
 
 
 if __name__ == "__main__":

@@ -5,15 +5,30 @@
 ## The loop
 ```mermaid
 flowchart LR
-  home[See my army] --> drill[Drill of 5 to 30 cards]
-  drill --> answer[Pick an answer]
-  answer --> why[See why, with the rulebook section]
-  why --> drill
-  why --> debrief[Debrief: score and missed cards]
-  debrief --> home
+  path[Learning path] --> lesson[Lesson, one step at a time]
+  lesson --> cards[Cards on the same subject]
+  cards -->|missed| lesson
+  cards --> path
+  path --> table[Stratagems page, beside a real game]
 ```
 
-## Rules
+## How we teach
+The player has never held the dice. Take them by the hand, on every screen.
+
+1. **Lesson first, cards later.** A lesson explains. A card only repeats what a lesson has shown, and links back to it.
+2. **Every step has the same order:** read, look at the numbers, decide, roll, see what it means.
+3. **Show the units.** Both sides stand on screen with their own numbers, and the number in question is lit.
+4. **Never ask for a guess.** The player can work out every answer from what is on the screen.
+5. **One roll at a time:** hit, then wound, then save, then damage. Say who rolls and why.
+6. **Use the player's own army.** Without army files, the app uses an invented practice army.
+7. **Rules first.** Nothing is taught before it is in [`rules-check.md`](rules-check.md).
+
+## Lessons, in learning order
+Meet your unit, before the battle, how a turn works, command, movement, shooting, charge, fight, objectives, first stratagems, your army, your first turn. "Your army" only appears when the player has army notes.
+
+The first time through a lesson earns 50 XP, a repeat 10. Shooting and fighting can be played again with any units of the army.
+
+## Rules for cards
 1. **Mastery is points.** All cards together are worth the match size (1000). The first right answer on a card already earns 40% of its share.
 2. **Misses come back.** Spaced repetition decides what to ask.
 
@@ -29,11 +44,22 @@ flowchart LR
    Right moves a card up one box. Wrong sends it to box 0, so the army shrinks a little.
 3. **Order of a drill:** cards that are due, most missed first; then new cards; then the rest.
 4. **Trying is never punished.** Right earns 10 XP plus the streak (up to 10). Wrong earns 2.
-5. **Every answer explains itself** in our own words and names the rulebook section.
+5. **Every answer explains itself** in our own words and names the rulebook section or other source.
 6. **Code decides the answer.** A language model may explain or suggest, never judge.
 
 ## Skills, in learning order
-Turn flow, hit rolls, wound rolls, save rolls, objectives. 72 cards today.
+Turn flow, movement, hit rolls, wound rolls, save rolls, charging, fighting, objectives, stratagems, first turn. 148 cards today. New cards make each card worth fewer points, so the total can drop a little when cards are added. No answers are lost.
+
+## The player's army
+Read from `~/Downloads/40k-core-rules-text/<faction>/` each time, never stored in the repo:
+
+| File | What |
+| :--- | :--- |
+| `army-lists/*.txt` | The list, exported from the official app |
+| `datasheets/*.txt` | One unit each |
+| `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`) and `stratagems` (same fields as `Stratagem.cs`), in our own words |
+
+A weapon that the attack lesson cannot show correctly yet stays out of the picker, with the reason.
 
 ## Match sizes
 | Size | Points | Detachment points | Rounds | Table | Status |

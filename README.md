@@ -1,6 +1,6 @@
 # Road to 1000
 
-Learn Warhammer 40,000 (11th edition) in short drills. Every rule you master adds points to your army. Field all 1000 and you are ready for a full match.
+Learn Warhammer 40,000 (11th edition) from zero: guided lessons that take you through every phase one roll at a time, then short cards to make it stick. Lessons use your own army when its files are on this computer, and an invented one when they are not.
 
 > Unofficial fan project, not affiliated with Games Workshop. It contains no rules text, datasheets or artwork.
 
@@ -20,7 +20,7 @@ Open http://localhost:5173. Your progress is kept in a local Docker volume.
 
 | Folder | What |
 | :--- | :--- |
-| `API/` | .NET 10 back end: cards, spaced repetition, progress |
+| `API/` | .NET 10 back end: lessons, cards, spaced repetition, progress |
 | `UI/` | React app and Storybook |
 | `extractor/` | Python tools that turn your own rulebooks into local text |
 | `tools/` | Start the stack, route tasks to models, report tokens |

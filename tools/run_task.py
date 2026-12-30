@@ -21,6 +21,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+import claims
 import usage
 from trim import failures_only
 
@@ -131,6 +132,19 @@ def route(task, records):
 
 # --- keeping a run inside its files -------------------------------------------
 
+def owner_of(task):
+    return f"task:{task.name}:{os.getpid()}"
+
+
+def claim(task):
+    """Take the task's files, or stop. Files the calling Claude session was editing are handed over."""
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    claims.release(f"claude:{session[-12:]}", task.edit)
+    if problem := claims.take(owner_of(task), task.edit):
+        sys.exit(f"Not started. {problem}")
+    os.environ["COACH_OWNER"] = owner_of(task)  # the hooks of the tools we start read this
+
+
 def git(*args):
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
 
@@ -149,7 +163,9 @@ def undo_strays(before, task):
     """Put back every file the model touched outside its task. Copies go to .gemma/strays."""
     after = changed_files()
     clean = b"\0clean"
-    strays = [n for n in {**before, **after} if not allowed(n, task) and before.get(n, clean) != after.get(n, clean)]
+    others = claims.held(owner_of(task), others=True)  # another agent's work is not ours to undo
+    strays = [n for n in {**before, **after} if not allowed(n, task) and before.get(n, clean) != after.get(n, clean)
+              and not any(claims.overlap(n, o) for o in others)]
     for name in strays:
         file = ROOT / name
         if after.get(name) is not None:  # never lose anything: it may be someone else's edit
@@ -336,6 +352,24 @@ def run_level(runner, task, handoff):
             "passed": None if stopped == "interrupted" else not failure, "stopped": stopped}, handoff
 
 
+def climb(task, options, start):
+    """Run the task, moving up a level each time its checks fail. Return the last record and handoff."""
+    (level, why), handoff, records = start, "", usage.load()
+    while True:
+        runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool), 3: OPUS}[level]
+        if options.budget and level > 1:
+            runner = replace(runner, budget=options.budget)
+        print(f" {runner.tool} {runner.model}".rstrip(), flush=True)
+        record, handoff = run_level(runner, task, handoff)
+        record["routed"] = why
+        moves_up = record["stopped"] == "checks failed" and level < 3
+        record["escalated_to"] = f"level {level + 1}" if moves_up else None
+        usage.save([record])
+        if not moves_up:
+            return record, handoff
+        level, why = level + 1, f"{runner.tool} failed the checks"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("task", type=Path)
@@ -355,23 +389,14 @@ def main():
     if options.check_only:
         return
 
-    handoff = ""
-    while True:
-        runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool), 3: OPUS}[level]
-        if options.budget and level > 1:
-            runner = replace(runner, budget=options.budget)
-        print(f" {runner.tool} {runner.model}".rstrip(), flush=True)
-        record, handoff = run_level(runner, task, handoff)
-        record["routed"] = why
-        moves_up = record["stopped"] == "checks failed" and level < 3
-        record["escalated_to"] = f"level {level + 1}" if moves_up else None
-        usage.save([record])
-        if record["passed"]:
-            print("Checks passed. Review the diff before committing: checks can pass on weak work.")
-            return
-        if not moves_up:
-            break
-        level, why = level + 1, f"{runner.tool} failed the checks"
+    claim(task)
+    try:
+        record, handoff = climb(task, options, (level, why))
+    finally:
+        claims.release(owner_of(task))
+    if record["passed"]:
+        print("Checks passed. Review the diff before committing: checks can pass on weak work.")
+        return
 
     note = WORK / f"{task.name}.handoff.md"
     note.parent.mkdir(exist_ok=True)
