@@ -1,3 +1,6 @@
+# The owner's rules and datasheets
+extractor/data/
+
 # Exclude git internals, build outputs, caches, and dependencies from Cline context
 .git/
 .build/
@@ -9,3 +12,13 @@ node_modules/
 dist/
 build/
 .DS_Store
+bin/
+obj/
+TestResults/
+storybook-static/
+routeTree.gen.ts
+schema.d.ts
+package-lock.json
+mockServiceWorker.js
+.gemma/
+.usage/

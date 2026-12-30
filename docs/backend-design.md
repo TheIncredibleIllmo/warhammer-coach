@@ -1,0 +1,63 @@
+# Back end design
+
+## Layout
+```
+API/
+  Coach.slnx  Directory.Build.props  global.json
+  openapi/Api.json          contract, refreshed by every build
+  src/AppHost/              Aspire: PostgreSQL, API and UI
+  src/Api/Features/<Area>/  one file per use case, plus the area's repository
+  src/Api/Data/             entities, configuration, migrations
+  src/Api/Common/           only what two or more slices use
+  tests/Api.UnitTests/      decks, validators, architecture rules
+  tests/Api.IntegrationTests/  the real API on PostgreSQL
+```
+
+## Endpoints
+| Route | Slice |
+| :--- | :--- |
+| `GET /api/formats` | `ListFormats` |
+| `GET /api/player`, `PUT /api/player` | `GetPlayer`, `SavePlayer` |
+| `GET /api/training/session` | `StartSession` |
+| `POST /api/training/answers` | `AnswerCard` |
+| `GET /api/training/progress` | `GetProgress` |
+
+## Data
+```mermaid
+erDiagram
+  Player ||--o{ CardRecord : remembers
+  Player {
+    int Id
+    string Callsign
+    string Faction
+    int CardsPerSession
+    int Xp
+    int Streak
+    int BestStreak
+  }
+  CardRecord {
+    int PlayerId
+    string CardKey
+    int Box
+    int Attempts
+    int Misses
+    timestamp DueAt
+  }
+```
+
+## Decisions
+| Topic | Choice | Reason |
+| :--- | :--- | :--- |
+| Dispatch | Endpoint calls the repository, or a small `Handler` when there is logic | A mediator adds a layer with no use yet |
+| Repository | One small interface per area | No generic `IRepository<T>` |
+| Validation | FluentValidation in an endpoint filter | One standard `ValidationProblem` response |
+| Parameter limit | Reflection test, 3 at most | Holds for every agent |
+| Schema names | Prefixed with the slice name | Nested `Request` types overwrote each other in OpenAPI |
+| Player | One local row, id 1 | Phase 2 adds accounts; `CardRecord` already has `PlayerId` |
+
+## Traps
+- Aspire 17 replaced `AddProject<Projects.X>` with `AddDotnetProject(name, path)`.
+- `aspire run` asks for the macOS keychain password unless `ASPIRE_CLI_GENERATE_HTTPS_CERTIFICATE=false`. `tools/stack.sh` sets it.
+- `dotnet test` on .NET 10 needs the runner setting in `global.json`.
+- `YamlDotNet` is pinned in AppHost because the transitive version has a security advisory.
+- Stay on EF Core 10.x; 11.x targets .NET 11.

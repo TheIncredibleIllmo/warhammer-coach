@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""Give a task to the cheapest model likely to pass it, within a budget.
+
+    tools/run_task.py docs/tasks/<name>.md [--level 1|2|3] [--tool antigravity|claude]
+
+Level 1: gemma4:12b through Cline, one file.   Level 2: Antigravity or Claude Sonnet, a slice from a spec.
+Level 3: Claude Opus, design and hard bugs.    A task moves up one level only after its checks fail.
+Every run is logged by usage.py. See docs/token-control.md.
+"""
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from collections import Counter
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+
+import usage
+from trim import failures_only
+
+ROOT = usage.ROOT
+WORK = ROOT / ".gemma"
+
+# Gemma's window is 32K. These limits keep it from ever filling up.
+MAX_TASK_TOKENS = 10_000
+MAX_READ_FILES = 3
+ROTATE_AT = 24_000
+
+
+@dataclass(frozen=True)
+class Runner:
+    tool: str
+    level: int
+    model: str
+    sessions: int
+    seconds: int              # Gemma: per session. Others: for the whole level.
+    window: int = 0           # start a new session at this context size
+    budget: int = 0           # stop the level at this many fresh tokens (in + out)
+
+
+GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=3, seconds=300, window=ROTATE_AT)
+ANTIGRAVITY = Runner("antigravity", 2, os.environ.get("COACH_AGY_MODEL", ""), sessions=2, seconds=900, budget=300_000)
+SONNET = Runner("claude", 2, "sonnet", sessions=2, seconds=900, budget=300_000)
+OPUS = Runner("claude", 3, "opus", sessions=2, seconds=1200, budget=400_000)
+
+
+@dataclass
+class Task:
+    name: str
+    edit: list[str]
+    read: list[str]
+    verify: str
+    text: str
+    level: int | None = None
+
+
+@dataclass
+class Session:
+    ended: str = "finished"
+    id: str = ""
+    model: str = ""
+    calls: dict = field(default_factory=dict)
+
+    def total(self):
+        return dict(sum((Counter(c) for c in self.calls.values()), Counter()))
+
+    def fresh(self):
+        return sum(c["tokens_in"] + c["tokens_out"] for c in self.calls.values())
+
+
+# --- tasks and routing --------------------------------------------------------
+
+def load(path):
+    _, head, text = path.read_text().split("---\n", 2)
+    fields = {k.strip(): v.strip() for k, v in (line.split(":", 1) for line in head.splitlines() if line.strip())}
+    names = lambda key: [f.strip() for f in fields.get(key, "").split(",") if f.strip()]
+    level = int(fields["level"]) if "level" in fields else None
+    return Task(path.stem, names("edit"), names("read"), fields["verify"], text.strip(), level)
+
+
+def content(name):
+    file = ROOT / name
+    return file.read_text() if file.is_file() else ""
+
+
+def estimate(task):
+    """A cautious size check before a run. It is only used to refuse big tasks, never logged."""
+    return int(len(task.text + "".join(content(f) for f in task.edit + task.read)) / 3.5)
+
+
+def too_big_for_gemma(task):
+    if len(task.edit) != 1 or (ROOT / task.edit[0]).is_dir():
+        return "edits more than one file"
+    if len(task.read) > MAX_READ_FILES:
+        return f"reads more than {MAX_READ_FILES} files"
+    if estimate(task) > MAX_TASK_TOKENS:
+        return f"needs about {estimate(task)} tokens, the limit is {MAX_TASK_TOKENS}"
+    return ""
+
+
+def second_level(records, wanted=None):
+    """Antigravity by default: it has its own quota. With enough data, whichever passes for fewer tokens."""
+    if wanted:
+        return SONNET if wanted == "claude" else ANTIGRAVITY
+    if not shutil.which(COMMANDS["antigravity"][0]):
+        return SONNET
+    agy = usage.scripted_runs(records, "antigravity")
+    sonnet = [r for r in usage.scripted_runs(records, "claude") if r["level"] == 2]
+    if min(len(agy), len(sonnet)) >= usage.ENOUGH_RUNS and usage.per_pass(sonnet):
+        return SONNET if usage.per_pass(sonnet) < (usage.per_pass(agy) or float("inf")) else ANTIGRAVITY
+    return ANTIGRAVITY
+
+
+def route(task, records):
+    """Return (starting level, why)."""
+    if task.level:
+        return task.level, "set in the task"
+    if too_big_for_gemma(task):
+        return 2, too_big_for_gemma(task)
+    recent = usage.judged(usage.scripted_runs(records, "gemma"))[-20:]
+    if len(recent) >= usage.ENOUGH_RUNS and usage.pass_rate(recent) < usage.LOW_PASS_RATE:
+        return 2, f"gemma passes only {usage.pass_rate(recent):.0%}"
+    return 1, "one small file"
+
+
+# --- keeping a run inside its files -------------------------------------------
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
+
+
+def changed_files():
+    """Every file that differs from HEAD, with its content (None when deleted)."""
+    names = [line[3:].split(" -> ")[-1].strip('"') for line in git("status", "--porcelain", "-uall").splitlines()]
+    return {n: (ROOT / n).read_bytes() if (ROOT / n).is_file() else None for n in names}
+
+
+def allowed(name, task):
+    return any(name == e or name.startswith(e.rstrip("/") + "/") for e in task.edit)
+
+
+def undo_strays(before, task):
+    """Put back every file the model touched outside its task. Copies go to .gemma/strays."""
+    after = changed_files()
+    clean = b"\0clean"
+    strays = [n for n in {**before, **after} if not allowed(n, task) and before.get(n, clean) != after.get(n, clean)]
+    for name in strays:
+        file = ROOT / name
+        if after.get(name) is not None:  # never lose anything: it may be someone else's edit
+            kept = WORK / "strays" / name
+            kept.parent.mkdir(parents=True, exist_ok=True)
+            kept.write_bytes(after[name])
+        original = before.get(name)
+        if name not in before and git("ls-files", "--", name):
+            original = subprocess.run(["git", "show", f"HEAD:{name}"], cwd=ROOT, capture_output=True).stdout
+        if original is None:
+            file.unlink(missing_ok=True)
+        else:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(original)
+    return strays
+
+
+# --- the three tools ----------------------------------------------------------
+
+COMMANDS = {
+    "gemma": [os.environ.get("CLINE_BIN", "cline"), "--act", "--auto-approve", "true", "--json",
+              "--data-dir", str(WORK / "cline"), "-P", "ollama"],
+    # --no-server: the run must see COACH_SCRIPTED, a shared server would not.
+    # Nobody can answer a prompt here and one denied command ends the run, so looking around is allowed. Never saved.
+    "antigravity": [os.environ.get("AGY_BIN", "agy"), "--no-server", "--sandbox", "--mode", "accept-edits", "--output-format", "stream-json",
+                    "--settings", json.dumps({"permissions": {"allow": [f"command({c})" for c in ("ls", "grep", "rg", "head", "wc")]}})],
+    # Project settings only and no connectors: that halves the tokens spent before the first word.
+    "claude": [os.environ.get("CLAUDE_BIN", "claude"), "--setting-sources", "project", "--strict-mcp-config",
+               "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose", "--allowedTools",
+               "Read,Edit,Write,Glob,Grep,Skill,Bash(dotnet build:*),Bash(dotnet ef migrations add:*),Bash(npm run:*)"],
+}
+
+
+def command_for(runner, prompt):
+    model = ["-m" if runner.tool == "gemma" else "--model", runner.model] if runner.model else []
+    end = [prompt] if runner.tool == "gemma" else ["-p", prompt]
+    return [*COMMANDS[runner.tool], *model, *end]
+
+
+def note_call(session, tool, message):
+    """Record the usage in one line of a tool's live output, as reported by the tool."""
+    if tool == "gemma":
+        event = message.get("event") or {}
+        if event.get("type") == "usage":
+            session.calls[len(session.calls)] = {"tokens_in": event.get("inputTokens", 0), "tokens_cached": event.get("cacheReadTokens", 0),
+                                                 "tokens_out": event.get("outputTokens", 0)}
+    elif tool == "antigravity":
+        session.id = message.get("conversation_id") or session.id
+        step = message.get("step_update") or {}
+        if step.get("usage"):
+            session.calls[step["step_index"]] = usage.agy_call(step["usage"])
+    else:
+        session.id = message.get("session_id") or session.id
+        if message.get("type") == "assistant":
+            session.calls[message["message"]["id"]] = usage.claude_call(message["message"].get("usage") or {})
+
+
+def settle(session, runner):
+    """Take the final numbers from the transcript: live output can be cut short, and it hides the exact model."""
+    session.model = runner.model
+    path = {"claude": lambda: next((p for p in usage.claude_transcripts() if p.stem == session.id), None),
+            "antigravity": lambda: usage.agy_transcript(session.id) if session.id else None}.get(runner.tool, lambda: None)()
+    if path:
+        totals, _ = usage.READERS[runner.tool](path)
+        if totals:
+            session.model = max(totals, key=lambda m: totals[m]["tokens_out"])
+            session.calls = dict(totals)
+
+
+def run_session(runner, prompt, limits):
+    """Run once. `limits` is (seconds, fresh tokens) left; either can end the session early."""
+    seconds, budget = limits
+    session = Session()
+    process = subprocess.Popen(command_for(runner, prompt), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               stdin=subprocess.DEVNULL, text=True,
+                               env={**os.environ, "CLINE_TRUST_WORKSPACE": "1", "COACH_SCRIPTED": "1"})
+
+    def end(reason):
+        session.ended = reason
+        process.terminate()
+
+    timer = threading.Timer(seconds, end, ["time budget"])
+    timer.start()
+    # Stopping the runner ends the session but not the loop below: the tokens are spent, so they are still counted.
+    handlers = {s: signal.signal(s, lambda *_: end("interrupted")) for s in (signal.SIGINT, signal.SIGTERM)}
+    for line in process.stdout:
+        try:
+            note_call(session, runner.tool, json.loads(line))
+        except ValueError:
+            continue
+        if not session.calls or session.ended != "finished":
+            continue
+        if runner.window and sum(list(session.calls.values())[-1].values()) >= runner.window:
+            end("window nearly full")
+        elif budget and session.fresh() >= budget:
+            end("token budget")
+    process.wait()
+    timer.cancel()
+    for number, handler in handlers.items():
+        signal.signal(number, handler)
+    settle(session, runner)
+    return session
+
+
+# --- one level ------------------------------------------------------------------
+
+def build_prompt(task, runner, handoff):
+    files = ", ".join(task.read) or "nothing else"
+    scope = f"\nEdit only {', '.join(task.edit)}. "
+    if runner.level == 1:
+        scope += f"Read only that file and: {files}. Do not run builds or tests; that is done for you.\nStop as soon as the file is saved."
+    else:
+        listing = "\n".join(git("ls-files", "--", *task.edit).splitlines()[:150])
+        scope += (f"Start with: {files}. Read the matching project skill first and nothing you do not need. Do not search the web. "
+                  "The checks run after you finish, so do not run the test suite. Use your file tools instead of shell commands. "
+                  f"Finish with one sentence.\n\nFiles that exist now:\n{listing}")
+    return "\n".join(filter(None, [task.text, scope, handoff]))
+
+
+def write_handoff(task, session, failure):
+    """All the next session needs to know. Short on purpose."""
+    diff = git("diff", "HEAD", "--", *task.edit) or "\n".join(content(f) for f in task.edit)
+    return "\n".join(filter(None, [
+        f"\nA previous session worked on this and stopped: {session.ended}. Its changes are already saved.",
+        f"What it did so far:\n{diff[:4000]}" if diff.strip() else "",
+        f"The checks failed. Fix this:\n{failure}" if failure else "",
+    ]))
+
+
+NO_CHANGE = "No file was changed."
+
+
+def check(task, original):
+    """Return what failed, or an empty string."""
+    if snapshot(task) == original:
+        return NO_CHANGE
+    result = subprocess.run(task.verify, shell=True, cwd=ROOT, capture_output=True, text=True)
+    return failures_only(result.stdout + result.stderr) or "The check failed." if result.returncode else ""
+
+
+def snapshot(task):
+    files = [p for e in task.edit for p in ([ROOT / e] if not (ROOT / e).is_dir() else sorted((ROOT / e).rglob("*")))]
+    return {str(p): p.read_bytes() for p in files if p.is_file()}
+
+
+def run_level(runner, task, handoff):
+    """Return (record for the ledger, handoff for whoever comes next)."""
+    original, started, sessions = snapshot(task), time.monotonic(), []
+    failure = "not started"
+    while failure and len(sessions) < runner.sessions:
+        used = sum(s.fresh() for s in sessions)
+        left = runner.seconds if runner.level == 1 else runner.seconds - (time.monotonic() - started)
+        before = changed_files()
+        session = run_session(runner, build_prompt(task, runner, handoff), (left, runner.budget and runner.budget - used))
+        sessions.append(session)
+        strays = undo_strays(before, task)
+        try:
+            failure = "Interrupted." if session.ended == "interrupted" else check(task, original)
+        except (KeyboardInterrupt, SystemExit):
+            session.ended, failure = "interrupted", "Interrupted."
+        handoff = write_handoff(task, session, failure)
+        print(f"  Session {len(sessions)}: {session.ended}, {session.fresh():,} tokens in and out, checks {'failed' if failure else 'passed'}"
+              + (f", undid {', '.join(strays)}" if strays else ""), flush=True)
+        if session.ended == "interrupted" or runner.level > 1 and session.ended.endswith("budget"):
+            break
+
+    totals = Counter()
+    for session in sessions:
+        totals.update(session.total())
+    ended = sessions[-1].ended
+    if not failure:
+        stopped = "checks passed"
+    elif ended == "interrupted" or runner.level > 1 and ended.endswith("budget"):
+        stopped = ended
+    elif failure == NO_CHANGE and runner.level > 1:
+        stopped = "nothing written"  # a denied permission or an outage: a bigger model would not help
+    else:
+        stopped = "checks failed"
+    return {"id": uuid.uuid4().hex, "at": usage.now(), "kind": "scripted", "tool": runner.tool,
+            "model": sessions[-1].model or "unknown", "task": task.name, "level": runner.level,
+            **{k: totals[k] for k in ("tokens_in", "tokens_cached", "tokens_out")},
+            "seconds": round(time.monotonic() - started), "sessions": len(sessions),
+            "session_ids": [s.id for s in sessions if s.id],
+            "passed": None if stopped == "interrupted" else not failure, "stopped": stopped}, handoff
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("task", type=Path)
+    parser.add_argument("--level", type=int, choices=(1, 2, 3), help="start here instead of the cheapest level")
+    parser.add_argument("--tool", choices=("antigravity", "claude"), help="which tool to use at level 2")
+    parser.add_argument("--window", type=int, default=ROTATE_AT, help="Gemma: start a new session at this size")
+    parser.add_argument("--budget", type=int, help="levels 2 and 3: stop at this many fresh tokens")
+    parser.add_argument("--check-only", action="store_true", help="only show where the task would go")
+    options = parser.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+
+    task, records = load(options.task), usage.load()
+    level, why = (options.level, "chosen by hand") if options.level else (2, "tool chosen by hand") if options.tool else route(task, records)
+    if level == 1 and (problem := too_big_for_gemma(task)):
+        sys.exit(f"Too big for Gemma: {problem}. Split it or use --level 2.")
+    print(f"{task.name}: level {level}, {why}", flush=True)
+    if options.check_only:
+        return
+
+    handoff = ""
+    while True:
+        runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool), 3: OPUS}[level]
+        if options.budget and level > 1:
+            runner = replace(runner, budget=options.budget)
+        print(f" {runner.tool} {runner.model}".rstrip(), flush=True)
+        record, handoff = run_level(runner, task, handoff)
+        record["routed"] = why
+        moves_up = record["stopped"] == "checks failed" and level < 3
+        record["escalated_to"] = f"level {level + 1}" if moves_up else None
+        usage.save([record])
+        if record["passed"]:
+            print("Checks passed. Review the diff before committing: checks can pass on weak work.")
+            return
+        if not moves_up:
+            break
+        level, why = level + 1, f"{runner.tool} failed the checks"
+
+    note = WORK / f"{task.name}.handoff.md"
+    note.parent.mkdir(exist_ok=True)
+    note.write_text(f"# {task.name}: stopped, {record['stopped']}\n\n{task.text}\n{handoff}\n")
+    sys.exit(f"Stopped: {record['stopped']}. Handoff note: {note.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

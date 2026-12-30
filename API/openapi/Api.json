@@ -1,0 +1,676 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Api | v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/formats": {
+      "get": {
+        "tags": [
+          "Formats"
+        ],
+        "operationId": "listFormats",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GameFormat"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/player": {
+      "get": {
+        "tags": [
+          "Player"
+        ],
+        "operationId": "getPlayer",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetPlayerResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Player"
+        ],
+        "operationId": "savePlayer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePlayerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/session": {
+      "get": {
+        "tags": [
+          "Training"
+        ],
+        "operationId": "startSession",
+        "parameters": [
+          {
+            "name": "Skill",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Question"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/answers": {
+      "post": {
+        "tags": [
+          "Training"
+        ],
+        "operationId": "answerCard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerCardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnswerCardResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/progress": {
+      "get": {
+        "tags": [
+          "Training"
+        ],
+        "operationId": "getProgress",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetProgressResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/duel": {
+      "get": {
+        "tags": [
+          "Training"
+        ],
+        "operationId": "getDuel",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetDuelResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/training/duel/rolls": {
+      "post": {
+        "tags": [
+          "Training"
+        ],
+        "operationId": "rollDuel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RollDuelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RollDuelResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnswerCardRequest": {
+        "required": [
+          "cardKey",
+          "choice"
+        ],
+        "type": "object",
+        "properties": {
+          "cardKey": {
+            "type": "string"
+          },
+          "choice": {
+            "type": "string"
+          }
+        }
+      },
+      "AnswerCardResponse": {
+        "required": [
+          "correct",
+          "answer",
+          "why",
+          "rule",
+          "xpEarned",
+          "streak"
+        ],
+        "type": "object",
+        "properties": {
+          "correct": {
+            "type": "boolean"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          },
+          "xpEarned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "streak": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DuelStep": {
+        "required": [
+          "name",
+          "needed",
+          "dice"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "needed": {
+            "type": "string"
+          },
+          "dice": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "Fact": {
+        "required": [
+          "label",
+          "value"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "GameFormat": {
+        "required": [
+          "id",
+          "name",
+          "points",
+          "detachmentPoints",
+          "rounds",
+          "table",
+          "playable"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "detachmentPoints": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rounds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "table": {
+            "type": "string"
+          },
+          "playable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GetDuelResponse": {
+        "required": [
+          "key",
+          "facts",
+          "attacks"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            }
+          },
+          "attacks": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GetPlayerResponse": {
+        "required": [
+          "callsign",
+          "faction",
+          "cardsPerSession"
+        ],
+        "type": "object",
+        "properties": {
+          "callsign": {
+            "type": "string"
+          },
+          "faction": {
+            "type": "string"
+          },
+          "cardsPerSession": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "GetProgressResponse": {
+        "required": [
+          "armyPoints",
+          "goalPoints",
+          "xp",
+          "streak",
+          "bestStreak",
+          "skills"
+        ],
+        "type": "object",
+        "properties": {
+          "armyPoints": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "goalPoints": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "xp": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "streak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bestStreak": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skills": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkillProgress"
+            }
+          }
+        }
+      },
+      "HttpValidationProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Question": {
+        "required": [
+          "key",
+          "skill",
+          "text",
+          "facts",
+          "options"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RollDuelRequest": {
+        "required": [
+          "key",
+          "guess"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "guess": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RollDuelResponse": {
+        "required": [
+          "steps",
+          "through",
+          "average",
+          "close",
+          "xpEarned"
+        ],
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuelStep"
+            }
+          },
+          "through": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "average": {
+            "type": "number",
+            "format": "double"
+          },
+          "close": {
+            "type": "boolean"
+          },
+          "xpEarned": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SavePlayerRequest": {
+        "required": [
+          "callsign",
+          "faction",
+          "cardsPerSession"
+        ],
+        "type": "object",
+        "properties": {
+          "callsign": {
+            "type": "string"
+          },
+          "faction": {
+            "type": "string"
+          },
+          "cardsPerSession": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SkillProgress": {
+        "required": [
+          "id",
+          "name",
+          "pitch",
+          "cards",
+          "seen",
+          "due",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pitch": {
+            "type": "string"
+          },
+          "cards": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "seen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "due": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Formats"
+    },
+    {
+      "name": "Player"
+    },
+    {
+      "name": "Training"
+    }
+  ]
+}

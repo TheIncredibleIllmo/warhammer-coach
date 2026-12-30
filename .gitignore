@@ -7,3 +7,29 @@
 *.heic
 .build/
 __pycache__/
+
+# .NET
+bin/
+obj/
+.env
+.env.*
+!.env.example
+appsettings*Local.json
+TestResults/
+
+# Personal agent settings
+.claude/settings.local.json
+
+# UI
+node_modules/
+dist/
+storybook-static/
+test-results/
+playwright-report/
+*.tsbuildinfo
+
+# Cline and Gemma runner
+.gemma/
+
+# Token ledger
+.usage/
