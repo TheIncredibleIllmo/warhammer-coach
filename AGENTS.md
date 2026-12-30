@@ -48,6 +48,7 @@ Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; 
 | Check the extractor (in `extractor/`) | `python3 -m unittest discover tests` |
 | End to end, both languages | `tools/stack.sh e2e` |
 | Hand out tasks, side by side | `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md` |
+| Show open pull requests and findings | `python3 tools/prs.py` |
 | Answer and resolve a finding | `tools/answer.sh <repo> <pr> <comment> "<text>"` |
 | Who is changing what | `tools/claims.py` |
 | Token report | `tools/usage.py report` |

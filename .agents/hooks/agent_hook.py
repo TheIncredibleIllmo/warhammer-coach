@@ -18,7 +18,11 @@ E2E = ROOT / "e2e"
 sys.path.insert(0, str(ROOT / "tools"))
 
 START = r"(?:^|[;&|(\n]\s*)(?:sudo\s+)?"
-GIT = START + r"git(?:\s+-C\s+\S+)?\s+"
+VALUE = r"""(?:"[^"]*"|'[^']*'|[^\s;&|]+)"""
+GIT_OPTION = (rf"(?:-[Cc]\s+{VALUE}|--(?:git-dir|work-tree|namespace|config-env|attr-source)(?:={VALUE}|\s+{VALUE})"
+              rf"|--[\w-]+(?:={VALUE})?|-[pPvh])")
+GIT_OPTIONS = rf"(?:{GIT_OPTION}\s+)*"
+GIT = START + r"git\s+" + GIT_OPTIONS
 DENY = {
     GIT + r"push\b[^;&|\n]*\s(?:--force\S*|-f\b)": "force push",
     GIT + r"reset\s+--hard": "hard reset",

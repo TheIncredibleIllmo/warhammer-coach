@@ -20,6 +20,9 @@ from pathlib import Path
 
 import repos
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".agents/hooks"))
+import agent_hook
+
 ROOT = Path(os.environ.get("COACH_ROOT") or Path(__file__).resolve().parents[1])
 STORE = ROOT / ".gemma/claims.json"
 RELEASED = ROOT / ".gemma/released.json"
@@ -29,7 +32,7 @@ KEEP_RELEASED = 60 * 60  # seconds to remember released files
 # Shell commands that can change a file they name, and git commands that can change any file.
 WRITES = re.compile(r"(?<![=\-\d&])>(?!&|\s*/dev/null)|\b(?:sed\s+-\w*i|tee|mv|cp|rm|truncate|patch|git\s+(?:apply|rm|mv))\b"
                     r"|(?<!\.)\b(?:python3?|node|ruby|perl|bash|sh)\s+(?!-m\s+(?:unittest|pytest)\b)\S")
-SWEEPS = re.compile(r"\bgit(?:\s+-C\s+(\S+))?\s+(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
+SWEEPS = re.compile(rf"\bgit\s+({agent_hook.GIT_OPTIONS})(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
 
 
 @contextmanager
@@ -101,7 +104,18 @@ def take(owner, names):
 
 def swept(command, cwd):
     """The repos whose files a git command in here can change at once. None when the text does not show it for sure."""
-    places = [m.group(1) or "." for m in SWEEPS.finditer(command)]
+    places = []
+    for match in SWEEPS.finditer(command):
+        dirs = []
+        for option in re.finditer(agent_hook.GIT_OPTION, match.group(1)):
+            text = option.group(0)
+            if re.match(r"--(?:git-dir|work-tree)(?:=|\s)", text):
+                return None
+            if text.startswith("-C"):
+                dirs.append(text[2:].lstrip())
+        if len(dirs) > 1:
+            return None
+        places.append(dirs[0] if dirs else ".")
     if places and re.search(r"\b(?:cd|pushd)\b", command) or any(re.search(r"[$`'\"~*]", p) for p in places):
         return None
     found = set()
