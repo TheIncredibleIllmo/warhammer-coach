@@ -254,11 +254,11 @@ class CollisionTests(HookTests):
         self.edit("one", "API/src/a.cs")
         in_ui = {"session_id": "two", "tool_name": "Bash", "cwd": str(self.repo / "UI")}
 
-        for command in ("git -C UI stash", "git -CUI stash", "git --no-pager -c name=value -C UI stash", "git checkout main", "git -C UI switch main && git -C UI pull"):
+        for command in ("git -C UI stash", "git -CUI stash", "git --no-pager -C UI stash", "git checkout main", "git -C UI switch main && git -C UI pull"):
             with self.subTest(command):
                 self.assertEqual("", self.shell("two", command))
         self.assertEqual("", self.ask({**in_ui, "tool_input": {"command": "git stash"}}))
-        for command in ("git -C API stash", "git -CAPI stash", "git --no-pager -c name=value -C API stash", "git -C UI -C API stash",
+        for command in ("git -C API stash", "git -CAPI stash", "git --no-pager -C API stash", "git -c core.worktree=../API stash", "GIT_WORK_TREE=API git stash", "git -C UI -C API stash",
                         "git --git-dir=x -C UI stash", "git --work-tree=x -C UI stash", "git -x -C UI stash",
                         "git -C UI pull; git -C API pull", "cd API && git stash",
                         'git -C "$PART" stash', "git -C [AU]I stash", "git -C ?I stash", "git -C {API,UI} stash", "git -C ../elsewhere reset"):

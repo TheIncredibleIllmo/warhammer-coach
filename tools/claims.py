@@ -111,12 +111,13 @@ def swept(command, cwd):
             text = option.group(0)
             if text.startswith("-C"):
                 dirs.append(text[2:].lstrip())
-            elif not re.match(r"^(?:-c|--no-pager$|--paginate$|-[pPvh]$)", text):
+            elif not re.match(r"^(?:--no-pager$|--paginate$|-[pPvh]$)", text):
                 return None
         if len(dirs) > 1:
             return None
         places.append(dirs[0] if dirs else ".")
-    if places and re.search(r"\b(?:cd|pushd)\b", command) or any(not re.fullmatch(r"[\w./-]+", p) for p in places):
+    # A setting, in "-c" or in the environment, can name another work tree.
+    if places and re.search(r"\b(?:cd|pushd)\b|\bGIT_\w+=", command) or any(not re.fullmatch(r"[\w./-]+", p) for p in places):
         return None
     found = set()
     for place in places:
