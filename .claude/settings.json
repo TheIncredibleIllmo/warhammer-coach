@@ -34,6 +34,17 @@
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/usage.py\" session claude",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

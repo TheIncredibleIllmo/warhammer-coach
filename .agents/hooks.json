@@ -3,7 +3,13 @@
     "PreToolUse": [
       {
         "matcher": "run_command|read_file|view_file|write_file|write_to_file|edit_file|.*replace_file_content",
-        "hooks": [{ "type": "command", "command": "python3 hooks/agent_hook.py agy pre", "timeout": 10 }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/agent_hook.py agy pre",
+            "timeout": 10
+          }
+        ]
       }
     ]
   },
@@ -11,11 +17,32 @@
     "PostToolUse": [
       {
         "matcher": "write_file|write_to_file|edit_file|.*replace_file_content",
-        "hooks": [{ "type": "command", "command": "python3 hooks/agent_hook.py agy post", "timeout": 90 }]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 hooks/agent_hook.py agy post",
+            "timeout": 90
+          }
+        ]
       }
     ]
   },
   "coach-verify": {
-    "Stop": [{ "type": "command", "command": "python3 hooks/agent_hook.py agy stop", "timeout": 600 }]
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 hooks/agent_hook.py agy stop",
+        "timeout": 600
+      }
+    ]
+  },
+  "coach-usage": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ../tools/usage.py session antigravity",
+        "timeout": 15
+      }
+    ]
   }
 }

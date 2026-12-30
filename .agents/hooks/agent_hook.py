@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One hook for every agent: agent_hook.py <claude|agy|cline|git> <pre|post|stop|commit>."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 API = ROOT / "API"
 UI = ROOT / "UI"
+sys.path.insert(0, str(ROOT / "tools"))
 
 START = r"(?:^|[;&|(\n]\s*)(?:sudo\s+)?"
 GIT = START + r"git(?:\s+-C\s+\S+)?\s+"
@@ -127,18 +129,22 @@ def run_all(cwd, *commands):
     for command in commands:
         result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=280)
         if result.returncode:
-            return f"{' '.join(command)} failed:\n{(result.stdout + result.stderr)[-3000:]}"
+            from trim import failures_only  # here, so the guard works even if tools/ is broken
+
+            return f"{' '.join(command)} failed:\n{failures_only(result.stdout + result.stderr)}"
     return ""
 
 
 def verify(changed):
-    """Check only what changed, back end and UI side by side."""
+    """Check only what changed: back end, UI and tools, side by side."""
     jobs = []
     if re.search(r"API/.*\.(?:cs|csproj|props)$", changed, re.MULTILINE):
         jobs.append((API, ["dotnet", "build"], ["dotnet", "test", "--project", "tests/Api.UnitTests"]))
     # The API contract lives in API/openapi, so a new contract also re-checks the UI types.
     if re.search(r"(?:UI/.*\.(?:tsx?|css|json)|API/openapi/.*)$", changed, re.MULTILINE) and (UI / "node_modules").is_dir():
         jobs.append((UI, ["npm", "run", "-s", "check"], ["npm", "run", "-s", "test:unit"]))
+    if re.search(r"(?:tools|\.agents/hooks)/.*\.py$", changed, re.MULTILINE):
+        jobs.append((ROOT, ["python3", "-m", "unittest", "discover", "tools"]))
     with ThreadPoolExecutor() as pool:
         return "\n".join(filter(None, pool.map(lambda job: run_all(*job), jobs)))
 
@@ -149,8 +155,8 @@ def git(*args):
 
 def stop(agent, event):
     """Keep the agent working while the code it changed does not build or pass."""
-    if event.get("stop_hook_active") or event.get("continuationActive"):
-        return {}
+    if event.get("stop_hook_active") or event.get("continuationActive") or os.environ.get("COACH_SCRIPTED"):
+        return {}  # run_task.py checks its own runs
     failure = verify(git("status", "--porcelain", "-uall"))
     if not failure:
         return {}

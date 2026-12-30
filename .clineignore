@@ -18,3 +18,4 @@ schema.d.ts
 package-lock.json
 mockServiceWorker.js
 .gemma/
+.usage/

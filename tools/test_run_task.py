@@ -1,0 +1,191 @@
+"""Tests with scripted stand-ins for the three tools: python3 -m unittest discover tools"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+TASK = "---\nedit: a.py\nread: b.py\nverify: grep -q done a.py\n---\nFinish a.py SECRET-PROMPT\n"
+# Each stand-in counts its own runs, so it can behave differently in a later session.
+START = "import json,os,sys,time\nfrom pathlib import Path\nc=Path(__file__+'.count');n=len(c.read_text())+1 if c.exists() else 1;c.write_text('x'*n)\nprompt=sys.argv[-1]\n"
+DONE = "Path('a.py').write_text('done')\n"
+WRONG = "Path('a.py').write_text('wrong %d' % n)\n"
+
+
+def say(message):
+    return f"print(json.dumps({message!r}), flush=True)\n"
+
+
+def gemma_usage(size):
+    return say({"type": "agent_event", "event": {"type": "usage", "inputTokens": size, "outputTokens": 10, "cacheReadTokens": 0}})
+
+
+def agy_usage(size):
+    return say({"event": "step_update", "conversation_id": "c1",
+                "step_update": {"step_index": 1, "usage": {"input_tokens": size, "output_tokens": 5, "cache_read_tokens": 7}}})
+
+
+class ToolTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.top = Path(folder.name).resolve()
+        self.repo, self.home = self.top / "repo", self.top / "home"
+        self.repo.mkdir()
+        self.home.mkdir()
+        files = {"a.py": "start\n", "b.py": "keep\n", "c.py": "mine\n", ".gitignore": ".gemma/\n.usage/\n"}
+        for name, text in files.items():
+            (self.repo / name).write_text(text)
+        for command in (["init", "-q"], ["add", "-A"],
+                        ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
+            subprocess.run(["git", *command], cwd=self.repo, check=True)
+        self.env = {**os.environ, "COACH_ROOT": str(self.repo), "COACH_HOME": str(self.home)}
+        self.env.pop("COACH_SCRIPTED", None)
+        for tool in ("cline", "agy", "claude"):
+            self.fake(tool, "sys.exit('not expected')\n")
+
+    def fake(self, tool, body):
+        file = self.top / tool
+        file.write_text(f"#!{sys.executable}\n{START}{body}")
+        file.chmod(0o755)
+        self.env[f"{tool.upper()}_BIN"] = str(file)
+
+    def run_tool(self, script, *args, stdin=None):
+        return subprocess.run([sys.executable, TOOLS / script, *args], capture_output=True, text=True, env=self.env, input=stdin)
+
+    def run_task(self, *args, task=TASK):
+        (self.top / "task.md").write_text(task)
+        return self.run_tool("run_task.py", str(self.top / "task.md"), *args)
+
+    def ledger(self):
+        file = self.repo / ".usage/runs.jsonl"
+        return [json.loads(line) for line in file.read_text().splitlines()] if file.exists() else []
+
+    def write_runs(self, count, passed):
+        base = {"at": "2026-12-29T00:00:00+00:00", "kind": "scripted", "tool": "gemma", "model": "m", "task": "t", "level": 1, "tokens_in": 100,
+                "tokens_cached": 0, "tokens_out": 10, "seconds": 5, "sessions": 1, "session_ids": [], "passed": passed, "stopped": "", "escalated_to": None}
+        (self.repo / ".usage").mkdir(exist_ok=True)
+        (self.repo / ".usage/runs.jsonl").write_text("".join(json.dumps({**base, "id": str(n)}) + "\n" for n in range(count)))
+
+
+class RunTests(ToolTests):
+    def test_a_small_task_goes_to_gemma_and_is_logged_without_its_text(self):
+        self.fake("cline", DONE + gemma_usage(6000) + gemma_usage(7000))
+        result = self.run_task()
+        [run] = self.ledger()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(("gemma", 1, 13000, 0, 20, True), tuple(run[k] for k in ("tool", "level", "tokens_in", "tokens_cached", "tokens_out", "passed")))
+        self.assertNotIn("SECRET-PROMPT", json.dumps(run))
+
+    def test_a_full_window_starts_a_new_session_with_the_progress(self):
+        self.fake("cline", "if n==1:\n    Path('a.py').write_text('half')\n    " + gemma_usage(25000) + "    time.sleep(30)\n"
+                           "assert '+half' in prompt\n" + DONE)
+        result = self.run_task()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(2, self.ledger()[0]["sessions"])
+
+    def test_a_new_file_is_handed_over_too(self):
+        self.fake("cline", "if n==1:\n    Path('n.py').write_text('half')\nelse:\n    assert 'half' in prompt\n    Path('n.py').write_text('done')\n")
+        result = self.run_task(task=TASK.replace("a.py", "n.py"))
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_failed_checks_move_up_one_level_and_say_why(self):
+        self.fake("cline", WRONG)
+        self.fake("agy", "assert 'checks failed' in prompt\nassert os.environ['COACH_SCRIPTED']\n" + DONE + agy_usage(900))
+        result = self.run_task()
+        gemma, agy = self.ledger()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual((3, False, "level 2", "checks failed"), tuple(gemma[k] for k in ("sessions", "passed", "escalated_to", "stopped")))
+        self.assertEqual((900, 7, 5, True, "gemma failed the checks"), tuple(agy[k] for k in ("tokens_in", "tokens_cached", "tokens_out", "passed", "routed")))
+
+    def test_the_budget_stops_the_run_with_a_handoff_and_no_escalation(self):
+        self.fake("agy", WRONG + agy_usage(5000) + "time.sleep(30)\n" + DONE)
+        result = self.run_task("--level", "2", "--budget", "4000")
+        [run] = self.ledger()
+        self.assertEqual((1, "token budget", None), (result.returncode, run["stopped"], run["escalated_to"]))
+        self.assertIn("token budget", (self.repo / ".gemma/task.handoff.md").read_text())
+
+    def test_the_last_level_gives_up(self):
+        self.fake("claude", WRONG)
+        result = self.run_task("--level", "3")
+        self.assertEqual((1, None), (result.returncode, self.ledger()[0]["escalated_to"]))
+
+    def test_other_files_are_put_back(self):
+        (self.repo / "c.py").write_text("my unsaved work\n")
+        self.fake("cline", "for f in ('b.py','c.py','new.py'): Path(f).write_text('broken')\n" + DONE)
+        result = self.run_task()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+        self.assertEqual("my unsaved work\n", (self.repo / "c.py").read_text())
+        self.assertFalse((self.repo / "new.py").exists())
+        self.assertEqual("broken", (self.repo / ".gemma/strays/new.py").read_text())
+
+    def test_routing_by_size(self):
+        self.assertIn("level 1", self.run_task("--check-only").stdout)
+        self.assertIn("level 2, edits more than one file", self.run_task("--check-only", task=TASK.replace("edit: a.py", "edit: a.py, b.py")).stdout)
+        self.assertIn("level 3, set in the task", self.run_task("--check-only", task=TASK.replace("read:", "level: 3\nread:")).stdout)
+        (self.repo / "b.py").write_text("x" * 50_000)
+        self.assertIn("level 2, needs about", self.run_task("--check-only").stdout)
+
+    def test_routing_learns_only_from_enough_runs(self):
+        for runs, level in ((9, "level 1"), (10, "level 2, gemma passes only 0%")):
+            self.write_runs(runs, passed=False)
+            self.assertIn(level, self.run_task("--check-only").stdout)
+
+
+class UsageTests(ToolTests):
+    def claude_session(self, name, output=50):
+        folder = self.home / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(self.repo))
+        folder.mkdir(parents=True, exist_ok=True)
+        def line(out):
+            return json.dumps({"timestamp": f"2026-12-29T10:00:{out:02}Z", "message": {
+                "id": "m1", "model": "opus", "content": "SECRET-PROMPT",
+                "usage": {"input_tokens": 1, "cache_creation_input_tokens": 9, "cache_read_input_tokens": 100, "output_tokens": out}}})
+        file = folder / f"{name}.jsonl"
+        file.write_text(line(2) + "\n" + line(output) + "\n{half a line")
+        return file
+
+    def test_a_session_is_counted_once_per_message(self):
+        file = self.claude_session("s1")
+        event = json.dumps({"session_id": "s1", "transcript_path": str(file)})
+        self.assertEqual("{}", self.run_tool("usage.py", "session", "claude", stdin=event).stdout.strip())
+        self.run_tool("usage.py", "session", "claude", stdin=event)
+        [run] = self.ledger()
+        self.assertEqual((10, 100, 50, 48, None), tuple(run[k] for k in ("tokens_in", "tokens_cached", "tokens_out", "seconds", "passed")))
+        self.assertNotIn("SECRET-PROMPT", json.dumps(run))
+
+    def test_the_report_finds_sessions_whose_hook_never_ran(self):
+        self.claude_session("crashed")
+        self.assertIn("| claude | opus | 1 | 10 | 100 | 50 |", self.run_tool("usage.py", "report").stdout)
+
+    def test_scripted_runs_are_not_counted_twice(self):
+        self.claude_session("s2")
+        self.fake("claude", DONE + say({"type": "assistant", "session_id": "s2", "message": {"id": "m1", "usage": {"output_tokens": 1}}}))
+        self.run_task("--level", "3")
+        report = self.run_tool("usage.py", "report").stdout
+        [run] = self.ledger()
+        self.assertEqual(("scripted", "opus", 50), (run["kind"], run["model"], run["tokens_out"]))
+        self.assertIn("None logged yet", report)
+
+    def test_a_rejected_run_counts_as_failed(self):
+        self.write_runs(1, passed=True)
+        self.assertIn("| gemma | m | 1 | 100% | 110 |", self.run_tool("usage.py", "report").stdout)
+        self.run_tool("usage.py", "reject", "t")
+        self.assertIn("| gemma | m | 1 | 0% | no pass yet |", self.run_tool("usage.py", "report").stdout)
+
+
+class TrimTests(unittest.TestCase):
+    def test_only_failures_survive(self):
+        sys.path.insert(0, str(TOOLS))
+        from trim import failures_only
+        text = "\n".join(["ok line"] * 500 + ["\x1b[31mFAIL a.test.ts\x1b[0m", "wanted 4, got 5", "  at x (node_modules/y.js)", "0 errors"] + ["ok line"] * 500)
+        self.assertEqual("FAIL a.test.ts\nwanted 4, got 5", failures_only(text))
+        self.assertEqual("plain", failures_only("plain"))
+
+
+if __name__ == "__main__":
+    unittest.main()

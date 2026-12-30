@@ -27,3 +27,6 @@ playwright-report/
 
 # Cline and Gemma runner
 .gemma/
+
+# Token ledger
+.usage/
