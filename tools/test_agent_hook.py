@@ -190,11 +190,11 @@ class CollisionTests(HookTests):
     def test_shell_commands_that_change_a_claimed_file_are_refused(self):
         self.edit("one", "docs/a.md")
         for command in ("sed -i '' s/a/b/ docs/a.md", "cd docs && echo x > a.md", "rm ./docs/a.md", f"cp b.md {self.repo}/docs/a.md",
-                        "python3 tools/rewrite.py docs/a.md", "python3 -m black docs/a.md", "python3 -c 'x' docs/a.md", "node fix.mjs docs/a.md", "bash fix.sh docs/a.md",
+                        "python3 tools/rewrite.py docs/a.md", "python3 -m black docs/a.md", "python3 -c 'x' docs/a.md", "node fix.mjs docs/a.md", "node --test docs/a.md", "bash fix.sh docs/a.md",
                         "git stash", "git checkout main", "git checkout -- docs/b.md", "git pull"):
             with self.subTest(command):
                 self.assertIn("docs/a.md is being changed", self.shell("two", command))
-        for command in ("cat docs/a.md", "python3 -m unittest docs/a.md", "node --test docs/a.md", "cat fix.sh docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
+        for command in ("cat docs/a.md", "python3 -m unittest docs/a.md", "cat fix.sh docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
             with self.subTest(command):
                 self.assertEqual("", self.shell("two", command))
 

@@ -48,7 +48,7 @@ class Runner:
     budget: int = 0           # stop the level at this many fresh tokens (in + out)
 
 
-GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=3, seconds=300, window=ROTATE_AT)
+GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=3, seconds=600, window=ROTATE_AT)
 ANTIGRAVITY = Runner("antigravity", 2, os.environ.get("COACH_AGY_MODEL", ""), sessions=2, seconds=900, budget=300_000)
 SONNET = Runner("claude", 2, "sonnet", sessions=2, seconds=900, budget=300_000)
 OPUS = Runner("claude", 3, "opus", sessions=2, seconds=1200, budget=400_000)
@@ -260,17 +260,30 @@ def settle(session, runner):
             session.calls = dict(totals)
 
 
+def stop_group(pid, sig):
+    """Cline is a wrapper: stopping only the program we started would leave the real one running."""
+    try:
+        os.killpg(pid, sig)
+    except ProcessLookupError:
+        pass
+
+
 def run_session(runner, prompt, limits):
     """Run once. `limits` is (seconds, fresh tokens) left; either can end the session early."""
     seconds, budget = limits
     session = Session()
     process = subprocess.Popen(command_for(runner, prompt), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                               stdin=subprocess.DEVNULL, text=True,
+                               stdin=subprocess.DEVNULL, text=True, start_new_session=True,
                                env={**os.environ, "CLINE_TRUST_WORKSPACE": "1", "COACH_SCRIPTED": "1"})
 
     def end(reason):
+        if session.ended != "finished":
+            return
         session.ended = reason
-        process.terminate()
+        stop_group(process.pid, signal.SIGTERM)
+        killer = threading.Timer(5, stop_group, [process.pid, signal.SIGKILL])
+        killer.daemon = True
+        killer.start()
 
     timer = threading.Timer(seconds, end, ["time budget"])
     timer.start()

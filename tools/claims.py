@@ -25,7 +25,7 @@ KEEP_RELEASED = 60 * 60  # seconds to remember released files
 
 # Shell commands that can change a file they name, and git commands that can change any file.
 WRITES = re.compile(r"(?<![=\-\d&])>(?!&|\s*/dev/null)|\b(?:sed\s+-\w*i|tee|mv|cp|rm|truncate|patch|git\s+(?:apply|rm|mv))\b"
-                    r"|(?<!\.)\b(?:python3?|node|ruby|perl|bash|sh)\s+(?!-m\s+(?:unittest|pytest)\b|--test\b)\S")
+                    r"|(?<!\.)\b(?:python3?|node|ruby|perl|bash|sh)\s+(?!-m\s+(?:unittest|pytest)\b)\S")
 SWEEPS = re.compile(r"\bgit(?:\s+-C\s+\S+)?\s+(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
 
 

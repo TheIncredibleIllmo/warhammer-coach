@@ -6,7 +6,7 @@ Claude Code leads: it plans, hands out, reviews and commits. It does not build w
 | :--- | :--- | :--- | :--- |
 | Claude Code | Specs, schema, hard queries, changes across repos, review, commits | Boilerplate others can do | |
 | Antigravity, or Claude Sonnet | Heavy work from a written spec: a slice, a feature, a bug fix | Changing the design | Fastest: under a minute for each judged task. Uses quota |
-| Cline + `gemma4:12b` | The easiest: one file with an exact recipe | Anything that needs two files or a decision | Slower, about 2.5 minutes. Free |
+| Cline + `gemma4:12b` | The easiest: one file with an exact recipe | Anything that needs two files or a decision | Slower, 1 to 4 minutes on a free Mac. Costs nothing |
 
 Live numbers: `tools/usage.py report`. There are too few runs yet to rank them.
 

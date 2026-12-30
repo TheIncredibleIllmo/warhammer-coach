@@ -169,6 +169,19 @@ class RunTests(ToolTests):
                 result = self.run_task()
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
+    def test_stopping_a_session_also_stops_what_it_started(self):
+        # Cline is a small wrapper: the real program is its child, and it holds the output open.
+        self.fake("cline", "import subprocess\n" + DONE +
+                  "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                  "Path('.gemma/child').write_text(str(child.pid))\n" + gemma_usage(25_000) + "child.wait()\n")
+        started = time.monotonic()
+        result = self.run_task()
+
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.repo / ".gemma/child").read_text()), 0)
+
     def test_other_files_are_put_back_in_every_repo(self):
         part = self.repo / "API"
         part.mkdir()
@@ -276,6 +289,18 @@ class RunTests(ToolTests):
         self.assertNotEqual(0, unknown.returncode)
         reads = self.run_task("--check-only", task=TASK.replace("edit:", "role: reviewer\nedit:", 1))
         self.assertIn("reviewer may not edit files", reads.stderr)
+
+    def test_the_report_compares_tools_with_and_without_a_cache(self):
+        self.write_runs(2, True)
+        file = self.repo / ".usage/runs.jsonl"
+        first, second = [json.loads(line) for line in file.read_text().splitlines()]
+        first.update(tokens_cached=390, seconds=4)
+        second.update(passed=None, stopped="check was wrong", tokens_in=5000, seconds=1)
+        file.write_text("".join(json.dumps(line) + "\n" for line in (first, second)))
+
+        out = self.run_tool("usage.py", "report").stdout
+        self.assertIn("| Tokens per passed task | With cached | In | Cached | Out | Out per second |", out)
+        self.assertIn("| gemma | m | 2 | 100% | 110 | 500 | 5,100 | 390 | 20 | 4.0 |", out)
 
     def test_the_report_shows_who_is_good_at_what(self):
         self.write_runs(2, True)

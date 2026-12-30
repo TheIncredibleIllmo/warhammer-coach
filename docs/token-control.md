@@ -34,7 +34,7 @@ flowchart TB
 ## Levels and limits
 | Level | Tool | For | Limits |
 | :-: | :--- | :--- | :--- |
-| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 3 sessions, 5 minutes each |
+| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 3 sessions, 10 minutes each |
 | 2 | Antigravity, or Claude Sonnet | A slice or component from a spec | 2 sessions, 300K tokens, 15 minutes together |
 | 3 | Claude Opus | Design, schema, hard bugs, final review | 2 sessions, 400K tokens, 20 minutes together |
 
@@ -65,6 +65,7 @@ Interactive sessions are recorded by a `SessionEnd` hook in Claude Code. Antigra
 **Tokens per passed task** is the number to lower. It counts failed runs too, so a cheap model that fails often looks as expensive as it is.
 
 **Roles** shows the same numbers for each role and tool: who is good at what. Runs without a role show as `none`.
+
 | You see | Do |
 | :--- | :--- |
 | Low pass rate at level 1 | Clearer tasks, one better example. Below 50% after 10 runs, tasks start at level 2 by themselves |
