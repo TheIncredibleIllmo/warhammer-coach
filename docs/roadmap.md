@@ -12,15 +12,21 @@
 - English and Spanish, everywhere
 - Five repos, each with its pipeline and a merge gate
 - Token control: cheapest model first, budgets, a measured ledger
+- A lesson remembers where the player stopped. Help with every question, the rule itself on request, first drawings
+- Units page: weapons and abilities in plain words, average damage, what can be swapped
+- Agents side by side: Antigravity, Copilot and Gemma, one lane per repo
 
 ## Next, in order
-1. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds, Lethal Hits. Until then the picker says which weapons are missing.
-2. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
-3. **Play a turn.** A guided turn on a small table: move, shoot, charge, fight, score.
-4. **Ask a rule.** Local search plus Ollama, always showing the source section.
-5. **Build 1000 points.** Army list with limits and a cheat sheet by phase.
-6. **Full 1000-point match.** Five guided rounds. The graduation game.
-7. **Beside the table.** Phase checklist and trackers for real games.
+1. **Load your own list.** Paste the export of the official app. See which units are known and what is missing.
+2. **How to play this list.** A job for each unit, who protects whom, which stratagems fit, what the list cannot deal with. Worked out from the datasheets.
+3. **Improve the list.** Swaps within the points, with the reason in numbers. Needs the points of the codex units.
+4. **More drawings.** Ruins and sight, reserves, pile-in. Always our own, never official art.
+5. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds, Lethal Hits. Until then the picker says which weapons are missing.
+6. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
+7. **Play a turn.** A guided turn on a small table: move, shoot, charge, fight, score.
+8. **Ask a rule.** Local search plus Ollama, always showing the source section.
+9. **Full 1000-point match.** Five guided rounds. The graduation game.
+10. **Beside the table.** A cheat sheet, phase checklist and trackers for real games.
 
 ## Later
 - Hosting. The pipelines stop at a package: it costs money and needs accounts first

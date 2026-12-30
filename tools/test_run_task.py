@@ -283,6 +283,19 @@ class RunTests(ToolTests):
         waiting.communicate(timeout=30)
         self.assertEqual(2, len(self.ledger()))
 
+    def test_a_failed_task_only_stops_the_lane_of_its_own_repo(self):
+        subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
+        self.fake("cline", gemma_usage(100) + "name = 'UI/a.py' if 'UI/a.py' in prompt else 'a.py'\nPath(name).write_text('done' if name[0] == 'U' else 'wrong %d' % n)\n")
+        self.fake("agy", "Path('a.py').write_text('still wrong')\n")
+        files = []
+        for name, edit in (("one", "a.py"), ("two", "b.py"), ("ui", "UI/a.py")):
+            files.append(self.top / f"{name}.md")
+            files[-1].write_text(TASK.replace("a.py", edit))
+        result = self.run_tool("run_tasks.py", *map(str, files))
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("one: failed\ntwo: not started, one failed\nui: passed", result.stdout)
+
     def test_a_change_in_another_repo_is_not_undone(self):
         subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
         self.fake("cline", "Path('UI/new.ts').write_text('theirs')\nPath('b.py').write_text('stray')\n" + gemma_usage(100) + DONE)

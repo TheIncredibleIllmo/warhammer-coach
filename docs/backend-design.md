@@ -23,11 +23,14 @@ API/
 | `POST /api/training/answers` | `AnswerCard` |
 | `GET /api/training/progress` | `GetProgress` |
 | `GET /api/lessons`, `GET /api/lessons/{id}` | `ListLessons`, `GetLesson` |
+| `PUT /api/lessons/{id}/place`, `DELETE /api/lessons/{id}/place` | `SavePlace`, `ForgetPlace` |
 | `POST /api/lessons/{id}/finish` | `FinishLesson` |
+| `GET /api/rules/{section}` | `GetRule` |
 | `GET /api/stratagems` | `ListStratagems` |
 | `GET /api/army` | `GetArmy` |
+| `GET /api/army/units/{id}` | `GetUnit` |
 
-`GetLesson` builds the steps in code from the units on stage and rolls the dice itself, so every answer and result is computed. In lessons about attacks, `unit`, `weapon` and `target` choose who is on stage.
+`GetLesson` builds the steps in code from the units on stage and rolls the dice from a `Seed`, so every answer and result is computed. When a saved `LessonPlace` fits (`Place.Fits`), it rolls the same dice again from that `Seed`. A place that no longer fits is ignored. In lessons about attacks, `unit`, `weapon` and `target` choose who is on stage. Finishing (`FinishLesson`) or starting over (`ForgetPlace`) deletes the saved place.
 
 ## Results, not exceptions
 A handler or repository returns `Result<T>`: a value, or an `Error` with a kind, a code and a message for the player. `ToHttp()` in `Common/Result.cs` is the only place that turns one into HTTP.
@@ -48,6 +51,7 @@ A handler or repository returns `Result<T>`: a value, or an `Error` with a kind,
 ```mermaid
 erDiagram
   Player ||--o{ CardRecord : remembers
+  Player ||--o{ LessonPlace : resumes
   Player {
     int Id
     string Callsign
@@ -66,6 +70,18 @@ erDiagram
     int Misses
     timestamp DueAt
   }
+  LessonPlace {
+    int PlayerId
+    string LessonId
+    int Seed
+    int Step
+    int Steps
+    int[] Picks
+    int[] Rolled
+    string Unit
+    string Weapon
+    string Target
+  }
 ```
 
 ## Decisions
@@ -78,6 +94,9 @@ erDiagram
 | Parameter limit | Reflection test, 3 at most | Holds for every agent |
 | Schema names | Prefixed with the slice name | Nested `Request` types overwrote each other in OpenAPI |
 | Army | Read from local text files on every request, never stored | The files hold game text that must not leave the owner's folder, and a corrected file counts at once |
+| Rules | Read from `core-rules/*.txt` on every request, never stored, English only | Same as army: book text never enters the repo or database |
+| Lesson place | Saved per lesson with a dice `Seed`, `Picks` and `Rolled`; ignored if it no longer fits | Resumes on any device and stays valid across languages |
+| Unit guide | Average damage worked out in code against four typical targets; omitted abilities named in `NotCounted` | Numbers are checked in code and never hide what is left out |
 | Tests and e2e | `Army:Folder=no-folder` | They use the invented practice army, the same on every computer |
 | Player | One local row, id 1 | Phase 2 adds accounts; `CardRecord` already has `PlayerId` |
 

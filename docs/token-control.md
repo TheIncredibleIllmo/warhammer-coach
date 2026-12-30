@@ -6,10 +6,10 @@ Every task starts at the cheapest model likely to pass it, runs inside a budget,
 flowchart TB
   task[docs/tasks/name.md] --> route{One file, 3 reads at most,<br/>under 10K tokens?}
   route -->|yes| one[Level 1: gemma4:12b]
-  route -->|no| two[Level 2: Antigravity or Claude Sonnet]
+  route -->|no| two[Level 2: Antigravity or Copilot]
   route -->|level: 3 in the task| three[Level 3: Claude Opus]
   one -->|checks fail| two
-  two -->|checks fail| three
+  two -->|three tries used| claude[Claude Code takes it over]
   two -->|budget reached| note[Handoff note, stop]
   three -->|checks fail or budget reached| note
   one & two & three -->|checks pass| review[Review]
@@ -24,6 +24,7 @@ flowchart TB
 | Do | Run |
 | :--- | :--- |
 | Run a task | `tools/run_task.py docs/tasks/<name>.md` |
+| Run several, side by side where they cannot disturb each other | `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md` |
 | Only see where it would go | add `--check-only` |
 | Choose the level or tool | `--level 3`, `--tool claude` |
 | Say how the job is done | `role: tester` in the header of the task. Roles are in `.agents/roles/` |
@@ -34,15 +35,15 @@ flowchart TB
 ## Levels and limits
 | Level | Tool | For | Limits |
 | :-: | :--- | :--- | :--- |
-| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 3 sessions, 10 minutes each |
-| 2 | Antigravity, or Claude Sonnet | A slice or component from a spec | 2 sessions, 300K tokens, 15 minutes together |
-| 3 | Claude Opus | Design, schema, hard bugs, final review | 2 sessions, 400K tokens, 20 minutes together |
+| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 4 sessions, 10 minutes each |
+| 2 | Antigravity or Copilot (GPT Terra 6.1, medium) | A slice or component from a spec | 3 sessions, 300K tokens, 15 minutes together |
+| 3 | Claude Opus | Only when a task says so | 3 sessions, 400K tokens, 20 minutes together |
 
 - Budgets count fresh tokens: in plus out, without cached ones.
 - A budget is checked after each model call, so a run can end slightly above it.
-- Level 2 starts with Antigravity because its quota is separate from Claude's. After 10 runs of each, the one with fewer tokens per passed task goes first.
+- Level 2 goes to whichever of Antigravity and Copilot has fewer judged runs for that role. After 10 runs each, to the one with fewer tokens per passed task. Claude Sonnet only works when neither is installed.
 - A run that writes nothing stops too: that is a denied permission or an outage, and a bigger model would hit the same wall.
-- A task moves up one level only when its checks fail. Reaching a budget stops it instead: that usually means the task is too big or unclear, and a bigger model would hide that.
+- A task gets three tries: two with the first tool, the last one with a stronger or another tool. Then Claude Code takes it over from the handoff note. A budget that runs out stops it at once: the task is too big or unclear, and another tool would hide that.
 
 ## What is logged
 One line per tool and task, or per session and model, in `.usage/runs.jsonl`. It is git-ignored and stays on this computer.
@@ -53,6 +54,7 @@ Tool, model, task name, role, level, tokens in, cached and out, seconds, session
 | :--- | :--- |
 | Gemma | Usage events printed by Cline. Ollama does not report cached tokens, so they show as 0 |
 | Antigravity | Token counts in its local transcript, per model call |
+| Copilot | The usage file it writes at the end, with its credits. An interrupted run shows 0 |
 | Claude Code | Token counts in its local transcript, subagents included. Writing the cache counts as in |
 
 Nothing is estimated. The size check before a Gemma task is an estimate, so it is used to refuse a task and never logged.

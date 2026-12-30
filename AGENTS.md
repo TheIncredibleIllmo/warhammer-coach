@@ -11,7 +11,7 @@ Trains a new player for Warhammer 40,000 (11th edition), starting with 1000-poin
 
 Commit in the repo you changed: `git -C API commit`.
 
-Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail lives in skills and `docs/`.
+Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; detail lives in skills and `docs/`.
 
 ## Always
 - All five repos are public. Never add rules text, datasheets, photos, PDFs or Games Workshop art. Game text stays in `~/Downloads/40k-core-rules-text`.
@@ -47,7 +47,8 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 | After an API contract change (in `UI/`) | `npm run api:types` |
 | Check the extractor (in `extractor/`) | `python3 -m unittest discover tests` |
 | End to end, both languages | `tools/stack.sh e2e` |
-| Hand a task to the cheapest model | `tools/run_task.py docs/tasks/<name>.md` |
+| Hand out tasks, side by side | `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md` |
+| Answer and resolve a finding | `tools/answer.sh <repo> <pr> <comment> "<text>"` |
 | Who is changing what | `tools/claims.py` |
 | Token report | `tools/usage.py report` |
 
@@ -55,6 +56,7 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 - API: `new-slice`, `ef-query`, `write-tests`
 - UI: `ui-design`, `ui-component`, `ui-feature`, `ui-form`, `ui-tests`
 - Both: `training-card`, `review-slice`, `wh40k-rules`
+- Process: `write-task`, `answer-review`
 
 ## Done means
 The checks above pass with no warnings. Say what you ran, and what failed or was skipped.

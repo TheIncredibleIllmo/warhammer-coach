@@ -3,6 +3,7 @@
 
     tools/claims.py                    who is editing what
     tools/claims.py release <file>     take a file back from a crashed agent (or: release all)
+    tools/claims.py take <file> ...     claim files before you change them with a script
 
 An agent claims a file by editing it. The hooks do that, see docs/orchestration.md. Nothing here reads
 a conversation: a claim is a file name, an owner, a time and a checksum.
