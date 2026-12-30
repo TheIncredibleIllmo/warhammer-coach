@@ -1,4 +1,5 @@
 """The commit check, run for real in a throwaway repository: python3 -m unittest discover tools"""
+import json
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,23 @@ class CommitTests(unittest.TestCase):
         for name in PUBLIC:
             with self.subTest(name):
                 self.assertEqual(0, self.commit_check(name).returncode)
+
+
+class GuardTests(unittest.TestCase):
+    def decision(self, command):
+        event = json.dumps({"tool_input": {"command": command}})
+        result = subprocess.run([sys.executable, HOOK, "claude", "pre"], input=event, capture_output=True, text=True)
+        return json.loads(result.stdout).get("hookSpecificOutput", {}).get("permissionDecision")
+
+    def test_every_way_to_force_a_clean_is_blocked(self):
+        for flags in ("-f", "-fd", "-fdx", "-xdf", "-d -f", "-d --force", "--force"):
+            with self.subTest(flags):
+                self.assertEqual("deny", self.decision(f"git clean {flags}"))
+
+    def test_a_dry_run_is_allowed(self):
+        for flags in ("-n", "-nd", "--dry-run"):
+            with self.subTest(flags):
+                self.assertIsNone(self.decision(f"git clean {flags}"))
 
 
 if __name__ == "__main__":

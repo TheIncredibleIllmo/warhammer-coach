@@ -18,7 +18,7 @@ GIT = START + r"git(?:\s+-C\s+\S+)?\s+"
 DENY = {
     GIT + r"push\b[^;&|\n]*\s(?:--force\S*|-f\b)": "force push",
     GIT + r"reset\s+--hard": "hard reset",
-    GIT + r"clean\s+-\w*f": "git clean",
+    GIT + r"clean\b[^;&|\n]*\s(?:-\w*f|--force\b)": "git clean",
     GIT + r"add\b[^;&|\n]*\s(?:-f|--force)\b": "force-adding ignored files",
     GIT + r"commit\b[^;&|\n]*--no-verify": "skipping the commit hook",
     START + r"rm\s+-\w*(?:r\w*f|f\w*r)": "recursive force delete",

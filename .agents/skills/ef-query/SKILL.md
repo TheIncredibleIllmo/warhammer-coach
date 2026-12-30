@@ -15,6 +15,7 @@ description: Write or optimise EF Core queries, indexes and migrations for Postg
 ## Writes
 - Bulk changes: `ExecuteUpdateAsync` / `ExecuteDeleteAsync`.
 - One `SaveChangesAsync` per use case.
+- Reading a value, changing it and saving loses updates when two requests overlap. Player changes go through `ChangePlayerAsync`, which locks the row.
 
 ## Schema
 - Configure with `IEntityTypeConfiguration<T>`: max lengths, required, unique constraints.
