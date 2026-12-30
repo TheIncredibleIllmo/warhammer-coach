@@ -36,6 +36,10 @@ API/
 
 `GetLesson` builds the steps in code from the units on stage and rolls the dice from a `Seed`, so every answer and result is computed. When a saved `LessonPlace` fits (`Place.Fits`), it rolls the same dice again from that `Seed`. A place that no longer fits is ignored. In lessons about attacks, `unit`, `weapon` and `target` choose who is on stage. Finishing (`FinishLesson`) or starting over (`ForgetPlace`) deletes the saved place.
 
+`Odds.Through` is the shared formula for wounds through per attack die in lessons and unit pages. Lessons multiply it by the average number of attacks. Unit pages also account for damage and the target's wounds.
+
+`RolledNumber` reads D3 or D6, with an optional count from 1 to 9 and an optional addition up to 20, such as `2D6` or `D3+3`. It rejects other forms. It throws a D6 for each die; for a D3 it halves the result and rounds up. Attacks are rolled once per weapon; damage is rolled once per wound that gets through. The addition is applied to each roll.
+
 ## Army plan
 `ArmyPlan` gives the first job that fits, in order:
 

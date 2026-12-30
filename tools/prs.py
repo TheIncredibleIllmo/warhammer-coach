@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Show open pull requests and unresolved review conversations."""
 import json
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
@@ -117,12 +118,19 @@ def render(name, pr):
 def read_repo(folder):
     label = folder or repos.ROOT.name
     try:
-        identity = json.loads(gh(folder, "repo", "view", "--json", "nameWithOwner"))
-        owner, name = identity["nameWithOwner"].split("/", 1)
+        origin = repos.git(folder, "remote", "get-url", "origin").strip()
+        match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([^/\s?#:]+)/([^/\s?#:]+?)(?:\.git)?", origin)
+        if not match:
+            return [], f"{label}: origin is not a GitHub repo."
+        owner, name = match.groups()
         label = name
         response = json.loads(gh(folder, "api", "graphql", "-f", f"owner={owner}",
                                  "-f", f"name={name}", "-f", f"query={QUERY}"))
         if response.get("errors"):
+            if any(error.get("type") == "RATE_LIMIT"
+                   or "rate limit" in str(error.get("message", "")).lower()
+                   for error in response["errors"] if isinstance(error, dict)):
+                return [], f"{label}: the hourly GitHub limit is used up; wait, do not try again and again."
             raise ValueError("GitHub returned a GraphQL error")
         pull_requests = response["data"]["repository"]["pullRequests"]
         if pull_requests["pageInfo"]["hasNextPage"]:
@@ -132,8 +140,12 @@ def read_repo(folder):
         reason = "gh is not installed"
     except subprocess.TimeoutExpired:
         reason = "the GitHub request timed out"
-    except subprocess.CalledProcessError:
-        reason = "gh could not access GitHub; check authentication and network"
+    except subprocess.CalledProcessError as error:
+        label = folder or repos.ROOT.name
+        if "rate limit" in f"{error.stdout or ''} {error.stderr or ''}".lower():
+            reason = "the hourly GitHub limit is used up; wait, do not try again and again"
+        else:
+            reason = "gh could not access GitHub; check authentication and network"
     except OSError:
         reason = "gh could not be started"
     except (ValueError, KeyError, TypeError, json.JSONDecodeError):
