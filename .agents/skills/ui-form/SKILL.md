@@ -7,7 +7,7 @@ description: Build or change a form with TanStack Form and Zod. Use for any scre
 
 Pattern: `UI/src/features/player/`.
 
-1. Schema in `<name>Schema.ts` with Zod. Use the same limits as the API validator and say so in a comment. It is a function of the texts, so messages follow the language.
+1. Schema in `<name>Schema.ts` with Zod. Use the same limits as the API validator and say so in a comment. Its messages are names of texts, looked up by the form, so an open error follows the language.
 2. Form component gets the current values and `onSave`. It does not call the API.
 3. `useForm({ defaultValues, validators: { onSubmit: schema }, onSubmit })`.
 4. Each control sits in `Field`, with `aria-invalid` and `aria-describedby="<id>-error"`.
