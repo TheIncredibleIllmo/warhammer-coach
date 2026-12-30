@@ -14,10 +14,10 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 
 | Tool | Runs | Pass rate | Tokens per passed task, with cached | Average time |
 | :--- | ---: | ---: | ---: | ---: |
-| Antigravity | 20 | 94% | 278,617 | 57 s |
-| Copilot | 9 | 86% | 327,220 | 107 s |
+| Antigravity | 35 | 93% | 272,327 | 57 s |
+| Copilot | 21 | 94% | 271,258 | 93 s |
 | Claude Opus as a subprocess | 6 | 50% | 345,543 | 38 s |
-| Gemma | 9 | 100% | 90,949 | 203 s |
+| Gemma | 15 | 100% | 75,815 | 220 s |
 
 Fewer than 10 runs are too few to decide on, and each tool got different work. See [routing](token-control.md#levels-and-limits) for how the runner chooses.
 
