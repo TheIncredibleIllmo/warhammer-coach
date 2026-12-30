@@ -28,9 +28,32 @@ API/
 | `GET /api/rules/{section}` | `GetRule` |
 | `GET /api/stratagems` | `ListStratagems` |
 | `GET /api/army` | `GetArmy` |
+| `GET`, `PUT`, `DELETE /api/army/list` | `GetArmyList`, `SaveArmyList`, `ForgetArmyList` |
+| `GET /api/army/plan` | `GetPlan` |
 | `GET /api/army/units/{id}` | `GetUnit` |
 
+`GET /api/army/list` describes the list and its known units. `PUT` saves pasted text and returns the description. `DELETE` forgets the pasted list.
+
 `GetLesson` builds the steps in code from the units on stage and rolls the dice from a `Seed`, so every answer and result is computed. When a saved `LessonPlace` fits (`Place.Fits`), it rolls the same dice again from that `Seed`. A place that no longer fits is ignored. In lessons about attacks, `unit`, `weapon` and `target` choose who is on stage. Finishing (`FinishLesson`) or starting over (`ForgetPlace`) deletes the saved place.
+
+## Army plan
+`ArmyPlan` gives the first job that fits, in order:
+
+1. **Lead:** character. **Carry:** transport.
+2. **Hunt:** highest average damage against a big vehicle among non-characters and non-transports, at least 3 wounds. Ties all get the job.
+3. **Hold:** highest total objective control among the remaining non-characters and non-transports. Ties all get the job.
+4. **Fight:** more damage in combat than shooting against an armored squad. **Shoot:** otherwise, including ties.
+
+The four checks are our own rule of thumb, not rules of the game:
+
+| Question | Covered when |
+| :--- | :--- |
+| Stop a big vehicle | The units' best shooting or combat averages add up to at least 12 wounds |
+| Clear a crowd | Those best averages against light infantry add up to at least 20 wounds |
+| Hold several objectives | At least 3 non-character units have objective control above 0 |
+| Get far quickly | At least 1 unit has Deep Strike, is a transport or moves at least 10" |
+
+Damage assumes everything is in range. The check compares unrounded averages and shows rounded numbers. It lists up to three helpful unit names.
 
 ## Results, not exceptions
 A handler or repository returns `Result<T>`: a value, or an `Error` with a kind, a code and a message for the player. `ToHttp()` in `Common/Result.cs` is the only place that turns one into HTTP.
@@ -52,6 +75,7 @@ A handler or repository returns `Result<T>`: a value, or an `Error` with a kind,
 erDiagram
   Player ||--o{ CardRecord : remembers
   Player ||--o{ LessonPlace : resumes
+  Player ||--o| SavedList : saves
   Player {
     int Id
     string Callsign
@@ -82,6 +106,10 @@ erDiagram
     string Weapon
     string Target
   }
+  SavedList {
+    int PlayerId
+    string Text
+  }
 ```
 
 ## Decisions
@@ -93,10 +121,10 @@ erDiagram
 | Errors | `Result<T>`, written by us in one file | A library for this is bigger than the need |
 | Parameter limit | Reflection test, 3 at most | Holds for every agent |
 | Schema names | Prefixed with the slice name | Nested `Request` types overwrote each other in OpenAPI |
-| Army | Read from local text files on every request, never stored | The files hold game text that must not leave the owner's folder, and a corrected file counts at once |
+| Army | `ArmySource` supplies every use of the army: pasted list, else list file, else practice army. Datasheets are read from local files on each request. | The pasted list is stored in `SavedList`; the files stay in the owner's folder |
 | Rules | Read from `core-rules/*.txt` on every request, never stored, English only | Same as army: book text never enters the repo or database |
 | Lesson place | Saved per lesson with a dice `Seed`, `Picks` and `Rolled`; ignored if it no longer fits | Resumes on any device and stays valid across languages |
-| Unit guide | Average damage worked out in code against four typical targets; omitted abilities named in `NotCounted` | Numbers are checked in code and never hide what is left out |
+| Unit guide | Opens for a known unit even when the list cannot be used for lessons. Average damage is worked out in code; omitted abilities are named in `NotCounted` | See [when lessons use the practice army](product.md#the-players-army) |
 | Tests and e2e | `Army:Folder=no-folder` | They use the invented practice army, the same on every computer |
 | Player | One local row, id 1 | Phase 2 adds accounts; `CardRecord` already has `PlayerId` |
 
