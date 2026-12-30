@@ -36,6 +36,7 @@ Every decision, made. Edge cases: empty, missing, broken.
 - Use `repeat:` when `verify` is slow: it runs only the new tests 4 more times after `verify` passes when a test file changed.
 - A check that cannot see a drawing or a text does not judge it. Say in the task what you will look at.
 - The runner tries `verify` on the untouched files first and prints the first line of its failure; look at that line to be sure it fails for the right reason.
+- Under 300 words and one group of requirements. More than that: write a second task.
 - Nothing private in a task: names of files are fine, their content is not.
 
 ## Run

@@ -14,10 +14,10 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 
 | Tool | Runs | Pass rate | Tokens per passed task, with cached | Average time |
 | :--- | ---: | ---: | ---: | ---: |
-| Antigravity | 35 | 93% | 272,327 | 57 s |
-| Copilot | 21 | 94% | 271,258 | 93 s |
+| Antigravity | 46 | 95% | 289,513 | 67 s |
+| Copilot | 24 | 89% | 280,442 | 87 s |
 | Claude Opus as a subprocess | 6 | 50% | 345,543 | 38 s |
-| Gemma | 15 | 100% | 75,815 | 220 s |
+| Gemma | 19 | 100% | 70,281 | 221 s |
 
 Fewer than 10 runs are too few to decide on, and each tool got different work. See [routing](token-control.md#levels-and-limits) for how the runner chooses.
 
@@ -59,6 +59,17 @@ All copies share one ledger, one list of agents without quota, and one lane for 
 - After an alarm, and after a change of model, tool or rules: `tools/canaries.py run --tool <agent>`, five [frozen tasks](canaries/README.md). The agent gets no other work until they pass.
 - Canaries pass but the alarm stays: the tasks are the problem. Make them smaller, name the exact patterns to copy, and look at what failed in the first tries.
 - Canaries fail too: the agent got worse. Undo the last change of rules or model, or route around it.
+
+Measured on 2026-12-30, after the new checks, branch rule and copies were in:
+
+| What | Result |
+| :--- | :--- |
+| Alarm | Antigravity passed 40% of its last 10 tasks on the first try, 72% before |
+| Its canaries | 5 of 5 on the first try, 82K to 173K tokens with cached ones |
+| Reading | The agent is fine, the newest tasks were not: tools with four or five requirements each |
+| Length of a task | First try 18 of 25 under 300 words, 7 of 12 above. A hint, not a proof |
+
+There is no canary run from before these changes, so they are not proven to help. That shows in `drift` after the next 10 tasks of each agent. Until then: one requirement group per task, under 300 words, and a second task instead of a longer one.
 
 ## Fresh sessions
 Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. The next session reads it first. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
