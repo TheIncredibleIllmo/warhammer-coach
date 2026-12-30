@@ -27,11 +27,13 @@ level: 2
 edit: every file it may change, new ones too
 read: only the files it needs, and one skill
 verify: a command that fails when the work is wrong
+repeat: only the new tests, without the slow rest (optional)
 ---
 What the player gets. What exists already. What must not change.
 Every decision, made. Edge cases: empty, missing, broken.
 ```
 - `verify` must fail on a broken build: `build && test`, never `build | grep`.
+- Use `repeat:` when `verify` is slow: it runs only the new tests 4 more times after `verify` passes when a test file changed.
 - A check that cannot see a drawing or a text does not judge it. Say in the task what you will look at.
 - The runner tries `verify` on the untouched files first and prints the first line of its failure; look at that line to be sure it fails for the right reason.
 - Nothing private in a task: names of files are fine, their content is not.

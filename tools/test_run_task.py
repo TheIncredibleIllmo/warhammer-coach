@@ -700,6 +700,74 @@ class RunTests(ToolTests):
         self.assertEqual([], self.ledger())
         self.assertFalse((self.top / "cline.count").exists())
 
+    def test_a_changed_test_file_that_fails_in_its_third_run_fails_with_reason(self):
+        counter = self.top / "runs.count"
+        verify = (
+            f"{sys.executable} -c \"from pathlib import Path; import sys; "
+            f"sys.exit('missing') if Path('test_a.py').read_text() != 'done' else None; "
+            f"c = Path({str(counter)!r}); n = len(c.read_text()) + 1 if c.exists() else 1; c.write_text('x' * n); "
+            f"sys.exit('dice rolled 1') if n == 3 else None\""
+        )
+        task = TASK.replace("a.py", "test_a.py").replace("grep -q done test_a.py", verify)
+        self.fake(
+            "cline",
+            f"if n == 2:\n"
+            f"    assert 'Passed at first, then failed in run 3 of 5: the test depends on chance or on time.' in prompt\n"
+            f"    assert 'dice rolled 1' in prompt\n"
+            f"    assert len(Path({str(counter)!r}).read_text()) == 3\n"
+            f"Path('test_a.py').write_text('done')\n" + gemma_usage(100),
+        )
+        result = self.run_task(task=task)
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(2, self.ledger()[0]["sessions"])
+        self.assertEqual(8, len(counter.read_text()))
+        self.assertIn("The new tests passed 5 times.", result.stdout)
+
+    def test_a_task_without_a_test_file_runs_verify_once(self):
+        counter = self.top / "runs.count"
+        verify = (
+            f"{sys.executable} -c \"from pathlib import Path; import sys; "
+            f"sys.exit('missing') if Path('a.py').read_text() != 'done' else None; "
+            f"c = Path({str(counter)!r}); c.write_text((c.read_text() if c.exists() else '') + 'x')\""
+        )
+        self.fake("cline", DONE + gemma_usage(100))
+        result = self.run_task(task=TASK.replace("grep -q done a.py", verify))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("x", counter.read_text())
+        self.assertNotIn("The new tests passed 5 times.", result.stdout)
+
+    def test_repeat_runs_instead_of_verify_when_a_test_file_changes(self):
+        counter = self.top / "runs.count"
+        verify = (
+            f"{sys.executable} -c \"from pathlib import Path; import sys; "
+            f"sys.exit('missing') if Path('test_a.py').read_text() != 'done' else None; "
+            f"c = Path({str(counter)!r}); c.write_text((c.read_text() if c.exists() else '') + 'v')\""
+        )
+        repeat = (
+            f"{sys.executable} -c \"from pathlib import Path; "
+            f"c = Path({str(counter)!r}); c.write_text((c.read_text() if c.exists() else '') + 'r')\""
+        )
+        task = TASK.replace("a.py", "test_a.py").replace(
+            "grep -q done test_a.py", f"{verify}\nrepeat: {repeat}"
+        )
+        self.fake("cline", "Path('test_a.py').write_text('done')\n" + gemma_usage(100))
+        result = self.run_task(task=task)
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("vrrrr", counter.read_text())
+        self.assertIn("The new tests passed 5 times.", result.stdout)
+
+    def test_an_empty_repeat_stops_before_starting(self):
+        task = TASK.replace("verify: grep -q done a.py", "verify: grep -q done a.py\nrepeat:")
+        result = self.run_task(task=task)
+
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("repeat", result.stderr.lower())
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
+
 
 class UsageTests(ToolTests):
     def claude_session(self, name, output=50):

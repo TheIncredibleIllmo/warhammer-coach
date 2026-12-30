@@ -11,6 +11,7 @@ Every run is logged by usage.py. See docs/token-control.md.
 """
 import argparse
 import fcntl
+import fnmatch
 import json
 import os
 import shutil
@@ -47,6 +48,8 @@ OFF_HOURS = 24
 
 TRIES = 3        # the first one and two more, for the whole task (the owner's rule)
 SAME_TOOL = 2    # after two misses, fresh eyes help more than a third time
+REPEAT_RUNS = 5
+TEST_PATTERNS = ("test_*.py", "*.test.ts", "*.test.tsx", "*.spec.ts", "*Tests.cs")
 
 
 @dataclass(frozen=True)
@@ -80,6 +83,7 @@ class Task:
     role: str | None = None
     role_text: str = ""
     role_level: int | None = None
+    repeat: str = ""
 
 
 @dataclass
@@ -124,7 +128,11 @@ def load(path):
     level = int(fields["level"]) if "level" in fields else None
     role = fields.get("role") or None
     role_text, role_level = load_role(role) if role else ("", None)
-    return Task(path.stem, names("edit"), names("read"), fields["verify"], text, level, role, role_text, role_level)
+    if not fields.get("verify"):
+        sys.exit("Task header needs a non-empty verify:.")
+    if "repeat" in fields and not fields["repeat"]:
+        sys.exit("Task header repeat: cannot be empty.")
+    return Task(path.stem, names("edit"), names("read"), fields["verify"], text, level, role, role_text, role_level, fields.get("repeat", ""))
 
 
 def content(name):
@@ -510,12 +518,33 @@ def first_check(task):
     print(f"The check fails now, as it should: {reason.splitlines()[0][:160]}", flush=True)
 
 
+def is_test_file(path):
+    name = Path(path).name
+    return any(fnmatch.fnmatch(name, pattern) for pattern in TEST_PATTERNS)
+
+
+def changed_test_file(before, after):
+    return any(is_test_file(p) and before.get(p) != after.get(p) for p in {*before, *after})
+
+
 def check(task, original):
     """Return what failed, or an empty string."""
-    if snapshot(task) == original:
+    after = snapshot(task)
+    if after == original:
         return NO_CHANGE
     result = subprocess.run(task.verify, shell=True, cwd=ROOT, capture_output=True, text=True)
-    return failures_only(result.stdout + result.stderr) or "The check failed." if result.returncode else ""
+    if result.returncode:
+        return failures_only(result.stdout + result.stderr) or "The check failed."
+    if not changed_test_file(original, after):
+        return ""
+    command = task.repeat or task.verify
+    for run in range(2, REPEAT_RUNS + 1):
+        result = subprocess.run(command, shell=True, cwd=ROOT, capture_output=True, text=True)
+        if result.returncode:
+            output = failures_only(result.stdout + result.stderr) or "The check failed."
+            return f"Passed at first, then failed in run {run} of {REPEAT_RUNS}: the test depends on chance or on time.\n{output}"
+    print(f"The new tests passed {REPEAT_RUNS} times.", flush=True)
+    return ""
 
 
 def snapshot(task):
