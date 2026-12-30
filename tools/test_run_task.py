@@ -202,6 +202,27 @@ class RunTests(ToolTests):
         self.assertEqual("theirs", (self.repo / "c.py").read_text())
         self.assertEqual("keep\n", (self.repo / "b.py").read_text())
 
+    def test_work_another_agent_finished_during_the_run_is_not_undone(self):
+        tools = str(Path(__file__).resolve().parent)
+        self.fake("cline", f"import sys\nsys.path.insert(0, {tools!r})\nimport claims\n"
+                           "claims.take('antigravity:other', ['c.py', 'new.py'])\n"
+                           "for f in ('c.py', 'new.py'): Path(f).write_text('theirs')\n"
+                           "claims.release('antigravity:other')\nPath('b.py').write_text('stray')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertEqual(("theirs", "theirs"), ((self.repo / "c.py").read_text(), (self.repo / "new.py").read_text()))
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+
+    def test_work_finished_before_the_run_does_not_protect_a_stray(self):
+        file = self.repo / ".gemma/released.json"
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(json.dumps({"c.py": {"owner": "antigravity:other", "at": time.time() - 60}}))
+        before = (self.repo / "c.py").read_text()
+        self.fake("cline", "Path('c.py').write_text('stray')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertEqual(before, (self.repo / "c.py").read_text())
+
     def test_routing_by_size(self):
         self.assertIn("level 1", self.run_task("--check-only").stdout)
         self.assertIn("level 2, edits more than one file", self.run_task("--check-only", task=TASK.replace("edit: a.py", "edit: a.py, b.py")).stdout)

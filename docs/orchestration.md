@@ -1,6 +1,6 @@
 # Who does what
 
-Claude Code leads: it plans, reviews and commits. The owner is asked only for the items at the end of this page.
+Claude Code leads: it plans, hands out, reviews and commits. It does not build what Gemma or Antigravity can build (the owner's rule, 2026-12-30). The owner is asked only for the items at the end of this page.
 
 | Agent | Give it | Keep away from |
 | :--- | :--- | :--- |

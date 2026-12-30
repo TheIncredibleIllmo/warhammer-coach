@@ -155,11 +155,11 @@ def allowed(name, task):
     return any(name == e or name.startswith(e.rstrip("/") + "/") for e in task.edit)
 
 
-def undo_strays(before, task):
+def undo_strays(before, task, since):
     """Put back every file the model touched outside its task. Copies go to .gemma/strays."""
     after = changed_files()
     clean = b"\0clean"
-    others = claims.held(owner_of(task), others=True)  # another agent's work is not ours to undo
+    others = claims.protected(owner_of(task), since)  # another agent's work is not ours to undo
     strays = [n for n in {**before, **after} if not allowed(n, task) and before.get(n, clean) != after.get(n, clean)
               and not any(claims.overlap(n, o) for o in others)]
     for name in strays:
@@ -315,10 +315,11 @@ def run_level(runner, task, handoff):
     while failure and len(sessions) < runner.sessions:
         used = sum(s.fresh() for s in sessions)
         left = runner.seconds if runner.level == 1 else runner.seconds - (time.monotonic() - started)
+        since = time.time()
         before = changed_files()
         session = run_session(runner, build_prompt(task, runner, handoff), (left, runner.budget and runner.budget - used))
         sessions.append(session)
-        strays = undo_strays(before, task)
+        strays = undo_strays(before, task, since)
         try:
             failure = "Interrupted." if session.ended == "interrupted" else check(task, original)
         except (KeyboardInterrupt, SystemExit):
