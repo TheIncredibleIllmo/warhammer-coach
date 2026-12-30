@@ -622,9 +622,13 @@ def after(runner, records, task):
 def climb(task, options, start):
     """Run the task until its checks pass or its tries are used up. Return the last record and handoff."""
     (level, why), handoff, records, left = start, "", usage.load(), TRIES
-    runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool, task.role), 3: OPUS}[level]
+    kind = "canary" if options.canary else "scripted"
+    if options.canary and options.tool and level == 2:
+        runner = {"claude": SONNET, "copilot": COPILOT, "antigravity": ANTIGRAVITY}[options.tool]
+    else:
+        runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool, task.role), 3: OPUS}[level]
     if not runner:
-        return {"id": uuid.uuid4().hex, "at": usage.now(), "kind": "scripted", "tool": options.tool,
+        return {"id": uuid.uuid4().hex, "at": usage.now(), "kind": kind, "tool": options.tool,
                 "model": "unknown", "task": task.name, "role": task.role, "level": level,
                 "tokens_in": 0, "tokens_cached": 0, "tokens_out": 0, "credits": None,
                 "seconds": 0, "sessions": 0, "tries": 0, "session_ids": [],
@@ -635,7 +639,7 @@ def climb(task, options, start):
         if options.budget and runner.level > 1:
             runner = replace(runner, budget=options.budget)
         print(f" {runner.tool} {runner.model}".rstrip(), flush=True)
-        following = after(runner, records, task)
+        following = None if options.canary else after(runner, records, task)
         if following and following.tool in skip:
             following = None
         lane = lock_lane("gemma") if runner.level == 1 else None
@@ -647,6 +651,7 @@ def climb(task, options, start):
         stopped = record["stopped"]
         if stopped not in (QUOTA_USED, DID_NOT_START):
             left -= max(record["tries"], 1)
+        record["kind"] = kind
         record["routed"] = why
         if stopped == QUOTA_USED:
             until = mark_off(runner.tool)
@@ -691,6 +696,7 @@ def main():
     parser.add_argument("--budget", type=int, help="levels 2 and 3: stop at this many fresh tokens")
     parser.add_argument("--check-only", action="store_true", help="only show where the task would go")
     parser.add_argument("--no-first-check", action="store_true", help="skip the check on the untouched files")
+    parser.add_argument("--canary", action="store_true", help="skip branch checks, keep one tool, log kind as canary")
     options = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
 
@@ -704,7 +710,8 @@ def main():
 
     lanes = wait_for_lane(task)  # held until the end
     try:
-        check_branches(task)
+        if not options.canary:
+            check_branches(task)
         claim(task)
         try:
             if not options.no_first_check:
