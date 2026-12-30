@@ -23,7 +23,7 @@ class HookTests(unittest.TestCase):
         for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/repos.py", "tools/trim.py"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_", "COPILOT_"))}
         for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
 
@@ -83,6 +83,13 @@ class CommitTests(HookTests):
         self.assertEqual(0, self.commit_check("notes.md", env={"CLAUDE_CODE_SESSION_ID": "one"}).returncode)
         self.assertEqual(0, self.commit_check("other.md").returncode)
 
+    def test_copilot_can_commit_its_own_file(self):
+        copilot = {"COPILOT_CLI": "1"}
+        self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}, env=copilot))
+
+        self.assertIn("notes.md is being changed by copilot:one", self.commit_check("notes.md", env={"CLAUDE_CODE_SESSION_ID": "one"}).stderr)
+        self.assertEqual(0, self.commit_check("notes.md", env={**copilot, "CLAUDE_CODE_SESSION_ID": "one"}).returncode)
+
 
 class GuardTests(HookTests):
     def decision(self, command):
@@ -93,10 +100,32 @@ class GuardTests(HookTests):
             with self.subTest(flags):
                 self.assertIn("git clean", self.decision(f"git clean {flags}"))
 
+    def test_the_commit_hook_cannot_be_skipped(self):
+        for command in ("git commit --no-verify -m x", 'git commit -qm "Title\n\nMore text" --no-verify', "git -C UI commit -m 'a\nb' --no-verify", "git commit -nm x"):
+            with self.subTest(command):
+                self.assertIn("commit hook", self.decision(command))
+        for command in ('git commit -m "Refuse --no-verify"', "git commit -qF - <<'EOF'\nRefuse --no-verify\nEOF", "git commit --amend --no-edit"):
+            with self.subTest(command):
+                self.assertNotIn("commit hook", self.decision(command))
+
     def test_a_dry_run_is_allowed(self):
         for flags in ("-n", "-nd", "--dry-run"):
             with self.subTest(flags):
                 self.assertEqual("", self.decision(f"git clean {flags}"))
+
+    def test_global_options_do_not_bypass_the_guard(self):
+        options = "--no-pager -c name=value --git-dir=x"
+        for command, why in (
+            (f"git {options} commit --no-verify -m x", "commit hook"),
+            (f"git {options} reset --hard", "hard reset"),
+            (f"git {options} push --force", "force push"),
+            ("git -CUI reset --hard", "hard reset"),
+            ("git -cname=value reset --hard", "hard reset"),
+        ):
+            with self.subTest(command):
+                self.assertIn(why, self.decision(command))
+        self.assertEqual("", self.decision(f"git {options} status"))
+        self.assertEqual("", self.decision("git -CUI status"))
 
     def test_the_guard_works_without_the_claims_tool(self):
         (self.repo / "tools/claims.py").unlink()
@@ -144,6 +173,17 @@ class CollisionTests(HookTests):
         self.assertEqual("deny", json.loads(agy.stdout)["decision"])
         self.assertTrue(json.loads(cline.stdout)["cancel"])
 
+    def test_copilot_is_not_taken_for_claude(self):
+        copilot = {"COPILOT_CLI": "1"}
+        commit = {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}
+        answer = lambda env: json.loads(self.hook("claude", "pre", event=commit, env=env).stdout)
+        self.assertEqual({}, answer({}))
+        self.assertEqual("ask", answer(copilot)["hookSpecificOutput"]["permissionDecision"])
+
+        edit = {"session_id": "s1", "tool_name": "Edit", "tool_input": {"input": "*** Update File: a.py\n"}}
+        self.assertEqual("", self.ask(edit, env=copilot))
+        self.assertIn("copilot:s1", self.ask(edit))
+
     def test_reading_claims_nothing_and_is_never_refused(self):
         self.write("a.md")
         read = {"tool_name": "Read", "tool_input": {"file_path": "a.md"}}
@@ -173,6 +213,16 @@ class CollisionTests(HookTests):
 
         self.assertEqual("", self.edit("two", "a.md"))
 
+    def test_two_callers_without_a_session_cannot_take_the_same_file(self):
+        take = [sys.executable, "-c", "import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))",
+                sys.executable, str(self.repo / "tools/claims.py"), "take", "a.md"]
+        first = subprocess.run(take, env=self.env, capture_output=True, text=True)
+        second = subprocess.run(take, env=self.env, capture_output=True, text=True)
+
+        self.assertEqual(0, first.returncode, first.stderr)
+        self.assertNotEqual(0, second.returncode)
+        self.assertIn("shell:", second.stderr)
+
     def test_a_change_behind_the_agents_back_is_reported_once(self):
         self.edit("one", "a.md")
         self.write("a.md", "by somebody in an editor")
@@ -191,12 +241,30 @@ class CollisionTests(HookTests):
         self.edit("one", "docs/a.md")
         for command in ("sed -i '' s/a/b/ docs/a.md", "cd docs && echo x > a.md", "rm ./docs/a.md", f"cp b.md {self.repo}/docs/a.md",
                         "python3 tools/rewrite.py docs/a.md", "python3 -m black docs/a.md", "python3 -c 'x' docs/a.md", "node fix.mjs docs/a.md", "node --test docs/a.md", "bash fix.sh docs/a.md",
-                        "git stash", "git checkout main", "git checkout -- docs/b.md", "git pull"):
+                        "git stash", "git --no-pager -c name=value --git-dir=x stash", "git checkout main", "git checkout -- docs/b.md", "git checkout -- -b", "git pull"):
             with self.subTest(command):
                 self.assertIn("docs/a.md is being changed", self.shell("two", command))
-        for command in ("cat docs/a.md", "python3 -m unittest docs/a.md", "cat fix.sh docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
+        for command in ("cat docs/a.md", "python3 -m unittest docs/a.md", "cat fix.sh docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git --no-pager -c name=value --git-dir=x status", "git switch -c new", "git switch -q -c new", "git checkout -q -b new", "git status"):
             with self.subTest(command):
                 self.assertEqual("", self.shell("two", command))
+
+    def test_a_git_command_only_disturbs_the_repo_it_works_in(self):
+        for part in ("API", "UI"):
+            subprocess.run(["git", "init", "-q", str(self.repo / part)], check=True)
+        self.edit("one", "API/src/a.cs")
+        in_ui = {"session_id": "two", "tool_name": "Bash", "cwd": str(self.repo / "UI")}
+
+        for command in ("git -C UI stash", "git -CUI stash", "git --no-pager -C UI stash", "git checkout main", "git -C UI switch main && git -C UI pull"):
+            with self.subTest(command):
+                self.assertEqual("", self.shell("two", command))
+        self.assertEqual("", self.ask({**in_ui, "tool_input": {"command": "git stash"}}))
+        for command in ("git -C API stash", "git -CAPI stash", "git --no-pager -C API stash", "git -c core.worktree=../API stash", "GIT_WORK_TREE=API git stash", "git -C UI -C API stash",
+                        "git --git-dir=x -C UI stash", "git --work-tree=x -C UI stash", "git -x -C UI stash",
+                        "git -C UI pull; git -C API pull", "cd API && git stash",
+                        'git -C "$PART" stash', "git -C [AU]I stash", "git -C ?I stash", "git -C {API,UI} stash", "git -C ../elsewhere reset"):
+            with self.subTest(command):
+                self.assertIn("API/src/a.cs is being changed", self.shell("two", command))
+        self.assertIn("is being changed", self.ask({**in_ui, "tool_input": {"command": "git -C ../API stash"}}))
 
     def test_a_scripted_task_stays_inside_its_files(self):
         self.write(".gemma/claims.json", json.dumps({"src": {"owner": "task:t:1", "at": 4e9, "sum": None}}))

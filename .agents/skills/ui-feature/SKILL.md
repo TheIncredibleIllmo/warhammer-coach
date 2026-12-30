@@ -1,6 +1,6 @@
 ---
 name: ui-feature
-description: Add or change a page or feature in the React app: route, server data, client state and mocks. Use for anything in UI/src/features or UI/src/routes.
+description: "Add or change a page or feature in the React app: route, server data, client state and mocks. Use for anything in UI/src/features or UI/src/routes."
 ---
 
 # UI feature

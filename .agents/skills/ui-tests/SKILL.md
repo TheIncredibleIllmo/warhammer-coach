@@ -1,6 +1,6 @@
 ---
 name: ui-tests
-description: Write or fix UI tests: Vitest unit, MSW integration, Storybook and Playwright. Use when adding or repairing tests in UI/.
+description: "Write or fix UI tests: Vitest unit, MSW integration, Storybook and Playwright. Use when adding or repairing tests in UI/."
 ---
 
 # UI tests

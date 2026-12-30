@@ -8,7 +8,7 @@ UI/
   src/api/         Axios client, queries, types generated from the API
   src/app/         createApp, preferences, page stories, integration tests
   src/components/  reusable parts, each with stories
-  src/features/    home, lessons, training, stratagems, player
+  src/features/    home, lessons, training, stratagems, units, player
   src/mocks/       MSW handlers and data, shared by dev, tests and Storybook
   src/i18n/        every text of the app, once per language
   src/routes/      URL to page, nothing else
@@ -19,7 +19,7 @@ UI/
 | :--- | :--- | :--- |
 | Server data | TanStack Query | Caching and refetching |
 | A running drill | Redux Toolkit | A state machine with clear steps, easy to test and later to replay |
-| A lesson | `useState` in `LessonPlayer` | Nothing outside the lesson needs it, and the API is only told at the end |
+| A lesson | `useState` in `LessonPlayer`, saved with `PUT /api/lessons/{id}/place` | Moves, picks and rolls are saved in the API so the player can resume later |
 | Device preferences, language included | Zustand | Two lines, saved in the browser |
 | Two languages | Typed objects in `src/i18n` | A missing text does not compile, and values are typed. A library adds nothing for two languages |
 | Forms | TanStack Form + Zod, instead of Formik | Zod is the validator, TanStack Form the form; typed together |
@@ -27,6 +27,10 @@ UI/
 | Styling | Tailwind 4 with our own tokens only | Off-palette colors do not compile |
 | Lint and format | Biome | One fast tool, quick enough to run after every edit |
 | TypeScript | 5.9.3, pinned | `openapi-typescript` does not work with 7 yet |
+
+`/list` opens `ListPage`. After saving or forgetting a list, it invalidates the army list, army, unit, plan, lessons and stratagems queries; active queries are fetched again.
+
+`/plan` opens `PlanPage`. Its TanStack `planQuery` fetches `GET /api/army/plan`. It shows the jobs and checks, links each unit to its guide, and offers a retry on failure.
 
 ## Language
 It starts as the first language of the browser that the app speaks. Settings changes it at once, on this device. `LanguageSync` then sets `<html lang>` and fetches the texts of the API again; Axios sends the language with every request.
@@ -36,13 +40,17 @@ The API sends the whole lesson with its dice already rolled. The page shows one 
 
 ```mermaid
 stateDiagram-v2
-  [*] --> reading: text, numbers, table
-  reading --> answered: pick
+  [*] --> reading: text, picture, numbers, table
+  reading --> answered: help (optional), pick
   answered --> rolled: roll
   rolled --> [*]: next step
 ```
 
-The table marks the line that counts only after the answer, or it would give it away. Going back shows the answers again. Every fetch of a lesson brings new dice, so `lessonQuery` never refetches on its own.
+A step may name a `picture`, drawn by `TableSketch` (our own drawings). A question may carry `help`; `HelpBox` shows it between the question and the answers before the player picks. The table marks the line that counts only after the answer, or it would give it away. Going back shows the answers again.
+
+`Threat` shows move and charge reach. `Arrival` shows positions near and far from an enemy. `PileIn` shows models moving toward an enemy.
+
+While a lesson is in progress, `LessonPage` saves the place (`step`, `picks`, `rolled` and dice `seed`) on each move. Reloading the lesson rolls the same dice from that seed. Finishing or starting over forgets the place and brings new dice. `RuleRef` opens a core rule section from `GET /api/rules/{section}` when clicked (English only).
 
 ## Drill states
 ```mermaid

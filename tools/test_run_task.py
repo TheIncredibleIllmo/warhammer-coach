@@ -1,4 +1,5 @@
 """Tests with scripted stand-ins for the three tools: python3 -m unittest discover tools"""
+import fcntl
 import json
 import os
 import re
@@ -30,6 +31,14 @@ def agy_usage(size):
                 "step_update": {"step_index": 1, "usage": {"input_tokens": size, "output_tokens": 5, "cache_read_tokens": 7}}})
 
 
+def copilot_usage(size, credits=2):
+    """Copilot reports its tokens in a file at the end, not in its live output."""
+    model = {"usage": {"inputTokens": size + 7, "cacheReadTokens": 7, "cacheWriteTokens": size, "outputTokens": 5}}
+    report = {"totalNanoAiu": credits * 10**9, "modelMetrics": {"terra": model}}
+    return say({"type": "session.start", "data": {"sessionId": "s1"}}) + \
+        f"Path(sys.argv[sys.argv.index('--usage-output-file') + 1]).write_text(json.dumps({report!r}))\n"
+
+
 class ToolTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -47,7 +56,7 @@ class ToolTests(unittest.TestCase):
         self.env = {**os.environ, "COACH_ROOT": str(self.repo), "COACH_HOME": str(self.home)}
         for name in ("COACH_SCRIPTED", "COACH_OWNER", "CLAUDE_CODE_SESSION_ID"):
             self.env.pop(name, None)
-        for tool in ("cline", "agy", "claude"):
+        for tool in ("cline", "agy", "claude", "copilot"):
             self.fake(tool, "sys.exit('not expected')\n")
 
     def fake(self, tool, body):
@@ -67,11 +76,12 @@ class ToolTests(unittest.TestCase):
         file = self.repo / ".usage/runs.jsonl"
         return [json.loads(line) for line in file.read_text().splitlines()] if file.exists() else []
 
-    def write_runs(self, count, passed):
+    def write_runs(self, count, passed, **changes):
         base = {"at": "2026-12-29T00:00:00+00:00", "kind": "scripted", "tool": "gemma", "model": "m", "task": "t", "level": 1, "tokens_in": 100,
                 "tokens_cached": 0, "tokens_out": 10, "seconds": 5, "sessions": 1, "session_ids": [], "passed": passed, "stopped": "", "escalated_to": None}
         (self.repo / ".usage").mkdir(exist_ok=True)
-        (self.repo / ".usage/runs.jsonl").write_text("".join(json.dumps({**base, "id": str(n)}) + "\n" for n in range(count)))
+        with (self.repo / ".usage/runs.jsonl").open("a") as file:
+            file.writelines(json.dumps({**base, "id": f"{changes}{n}", **changes}) + "\n" for n in range(count))
 
 
 class RunTests(ToolTests):
@@ -101,7 +111,7 @@ class RunTests(ToolTests):
         result = self.run_task()
         gemma, agy = self.ledger()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual((3, False, "level 2", "checks failed"), tuple(gemma[k] for k in ("sessions", "passed", "escalated_to", "stopped")))
+        self.assertEqual((2, False, "level 2", "checks failed"), tuple(gemma[k] for k in ("sessions", "passed", "escalated_to", "stopped")))
         self.assertEqual((900, 7, 5, True, "gemma failed the checks"), tuple(agy[k] for k in ("tokens_in", "tokens_cached", "tokens_out", "passed", "routed")))
 
     def test_the_budget_stops_the_run_with_a_handoff_and_no_escalation(self):
@@ -124,6 +134,14 @@ class RunTests(ToolTests):
         [run] = self.ledger()
         self.assertEqual(("interrupted", None, 9), (run["stopped"], run["passed"], run["tokens_out"]))
         self.assertIn("not judged", self.run_tool("usage.py", "report").stdout)
+
+    def test_after_three_tries_claude_code_takes_over(self):
+        self.fake("copilot", WRONG)
+        self.fake("agy", WRONG)
+        result = self.run_task("--tool", "copilot")
+        self.assertEqual([("copilot", 2, "antigravity"), ("antigravity", 1, None)],
+                         [(r["tool"], r["sessions"], r["escalated_to"]) for r in self.ledger()])
+        self.assertIn("Claude Code takes it over", result.stderr)
 
     def test_the_last_level_gives_up(self):
         self.fake("claude", WRONG)
@@ -247,6 +265,97 @@ class RunTests(ToolTests):
         self.assertEqual(("theirs", "theirs"), ((self.repo / "c.py").read_text(), (self.repo / "new.py").read_text()))
         self.assertEqual("keep\n", (self.repo / "b.py").read_text())
 
+    def test_tasks_in_one_repo_wait_and_in_two_repos_run_side_by_side(self):
+        subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
+        lanes = self.repo / ".gemma"
+        lanes.mkdir(exist_ok=True)
+        with open(lanes / "UI.lane", "w") as busy:
+            fcntl.flock(busy, fcntl.LOCK_EX)
+            self.fake("cline", gemma_usage(100) + DONE)
+            self.assertEqual(0, self.run_task().returncode)  # the shared repo does not wait for UI
+            self.fake("cline", gemma_usage(100) + "Path('UI/a.py').write_text('done')\n")
+
+            (self.top / "ui.md").write_text(TASK.replace("a.py", "UI/a.py"))
+            waiting = subprocess.Popen([sys.executable, TOOLS / "run_task.py", str(self.top / "ui.md")],
+                                       stdout=subprocess.PIPE, text=True, env=self.env)
+            self.assertEqual("Free: shared\n", self.run_tool("run_tasks.py").stdout)
+            self.assertIn("level 1", waiting.stdout.readline())
+            self.assertIn("Waiting: another task is at work in UI", waiting.stdout.readline())
+        waiting.communicate(timeout=30)
+        self.assertEqual(2, len(self.ledger()))
+
+    def test_only_one_gemma_runs_at_a_time_and_frees_its_lane_before_escalating(self):
+        lanes = self.repo / ".gemma"
+        lanes.mkdir(exist_ok=True)
+        with open(lanes / "gemma.lane", "w") as busy:
+            fcntl.flock(busy, fcntl.LOCK_EX)
+            self.fake("copilot", DONE + copilot_usage(100))
+            self.assertEqual(0, self.run_task("--level", "2", "--tool", "copilot").returncode)  # level 2 does not wait for Gemma
+
+            (self.repo / "a.py").write_text("start\n")
+            self.fake("cline", WRONG)
+            self.fake("agy", "import fcntl\nwith open('.gemma/gemma.lane', 'a') as f:\n    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n" + DONE + agy_usage(100))
+            waiting = subprocess.Popen([sys.executable, TOOLS / "run_task.py", str(self.top / "task.md")],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+            self.assertEqual("Free: shared\n", self.run_tool("run_tasks.py").stdout)
+            output = [waiting.stdout.readline() for _ in range(3)]
+            self.assertIn("Waiting: another task is at work in Gemma.", "".join(output))
+        out, err = waiting.communicate(timeout=30)
+        self.assertEqual(0, waiting.returncode, out + err)
+        self.assertEqual(["copilot", "gemma", "antigravity"], [r["tool"] for r in self.ledger()])
+
+    def test_a_failed_task_only_stops_the_lane_of_its_own_repo(self):
+        subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
+        self.fake("cline", gemma_usage(100) + "name = 'UI/a.py' if 'UI/a.py' in prompt else 'a.py'\nPath(name).write_text('done' if name[0] == 'U' else 'wrong %d' % n)\n")
+        self.fake("agy", "Path('a.py').write_text('still wrong')\n")
+        files = []
+        for name, edit in (("one", "a.py"), ("two", "b.py"), ("ui", "UI/a.py")):
+            files.append(self.top / f"{name}.md")
+            files[-1].write_text(TASK.replace("a.py", edit))
+        result = self.run_tool("run_tasks.py", *map(str, files))
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("one: failed\ntwo: not started, one failed\nui: passed", result.stdout)
+
+    def test_lanes_keep_task_order_when_a_task_joins_two_repos(self):
+        for repo in ("API", "UI"):
+            subprocess.run(["git", "init", "-q", str(self.repo / repo)], check=True)
+        tasks = {
+            "api1": "API/a.py",
+            "api2": "API/b.py",
+            "ui1": "UI/a.py",
+            "ui2": "UI/b.py",
+            "both": "API/c.py, UI/c.py",
+            "shared": "a.py",
+        }
+        paths = {}
+        for name, edit in tasks.items():
+            path = self.top / f"{name}.md"
+            path.write_text(TASK.replace("a.py", edit))
+            paths[name] = path
+        script = (
+            f"import json, sys; from pathlib import Path; sys.path.insert(0, {str(TOOLS)!r}); import run_tasks; "
+            "print(json.dumps([[p.stem for p in lane] for lane in run_tasks.lanes([Path(a) for a in sys.argv[1:]])]))"
+        )
+        cases = (
+            (["api1", "ui1", "api2", "both"], [["api1", "ui1", "api2", "both"]]),
+            (["ui1", "api1", "ui2", "both"], [["ui1", "api1", "ui2", "both"]]),
+            (["api1", "shared", "ui1", "api2", "both"], [["shared"], ["api1", "ui1", "api2", "both"]]),
+        )
+        for order, expected in cases:
+            with self.subTest(order):
+                result = subprocess.run([sys.executable, "-c", script, *(str(paths[name]) for name in order)],
+                                        capture_output=True, text=True, env=self.env, check=True)
+                self.assertEqual(sorted(expected), sorted(json.loads(result.stdout)))
+
+    def test_a_change_in_another_repo_is_not_undone(self):
+        subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
+        self.fake("cline", "Path('UI/new.ts').write_text('theirs')\nPath('b.py').write_text('stray')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertEqual("theirs", (self.repo / "UI/new.ts").read_text())
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+
     def test_work_finished_before_the_run_does_not_protect_a_stray(self):
         file = self.repo / ".gemma/released.json"
         file.parent.mkdir(exist_ok=True)
@@ -256,6 +365,70 @@ class RunTests(ToolTests):
         self.run_task()
 
         self.assertEqual(before, (self.repo / "c.py").read_text())
+
+    def test_copilot_works_from_the_same_task_and_is_logged(self):
+        self.fake("copilot", "assert 'SECRET-PROMPT' in prompt and os.environ['COACH_SCRIPTED']\n" + DONE + copilot_usage(900))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        run = self.ledger()[0]
+        self.assertEqual(("copilot", "terra", 2, 900, 7, 5, 2, ["s1"], True),
+                         tuple(run[k] for k in ("tool", "model", "level", "tokens_in", "tokens_cached", "tokens_out", "credits", "session_ids", "passed")))
+
+    def test_an_old_usage_file_is_never_counted_again(self):
+        self.fake("copilot", DONE + copilot_usage(900))
+        self.run_task("--tool", "copilot")
+        self.fake("copilot", "Path('a.py').write_text('done again')\n")  # stopped before it could report
+        self.run_task("--tool", "copilot")
+
+        self.assertEqual([900, 0], [run["tokens_in"] for run in self.ledger()])
+
+    def test_a_copilot_usage_file_with_another_shape_leaves_counts_at_zero(self):
+        for report in ({"modelMetrics": []}, {"modelMetrics": {"terra": {"usage": None}}},
+                       {"modelMetrics": {"terra": {"usage": {"inputTokens": "10", "outputTokens": 5}}}}):
+            with self.subTest(report):
+                (self.repo / "a.py").write_text("start\n")
+                self.fake("copilot", DONE + f"Path(sys.argv[sys.argv.index('--usage-output-file') + 1]).write_text(json.dumps({report!r}))\n")
+                result = self.run_task("--tool", "copilot")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                run = self.ledger()[-1]
+                self.assertEqual((0, 0, 0), (run["tokens_in"], run["tokens_cached"], run["tokens_out"]))
+
+    def test_copilot_cli_env_is_set_only_for_copilot(self):
+        self.env["COPILOT_CLI"] = "1"
+        self.fake("copilot", "assert os.environ.get('COPILOT_CLI') == '1'\n" + DONE + copilot_usage(100))
+        self.assertEqual(0, self.run_task("--tool", "copilot").returncode)
+
+        (self.repo / "a.py").write_text("start\n")
+        self.fake("agy", "assert 'COPILOT_CLI' not in os.environ\n" + DONE + agy_usage(100))
+        self.assertEqual(0, self.run_task("--tool", "antigravity").returncode)
+
+    def test_level_two_first_tries_the_tool_it_knows_least_about(self):
+        self.write_runs(1, True, tool="antigravity", level=2)
+        self.fake("copilot", DONE + copilot_usage(900))
+        self.run_task("--level", "2")
+
+        self.assertEqual("copilot", self.ledger()[-1]["tool"])
+
+    def test_level_two_learns_who_is_best_for_each_role(self):
+        for role, cheap in (("tester", "copilot"), ("implementer", "antigravity")):
+            self.role(role)
+            for tool in ("copilot", "antigravity"):
+                self.write_runs(10, True, tool=tool, level=2, role=role, tokens_in=100 if tool == cheap else 500)
+        for role, tool, body in (("tester", "copilot", copilot_usage(9)), ("implementer", "antigravity", agy_usage(9))):
+            self.fake("copilot" if tool == "copilot" else "agy", f"Path('a.py').write_text('done {role}')\n" + body)
+            self.run_task("--level", "2", task=TASK.replace("edit:", f"role: {role}\nedit:", 1))
+
+            self.assertEqual((role, tool), (self.ledger()[-1]["role"], self.ledger()[-1]["tool"]))
+
+    def test_headers_can_be_read_by_every_tool(self):
+        """A colon and a space inside a value breaks YAML, and then Copilot leaves the whole skill out."""
+        files = [*(TOOLS.parent / ".agents/skills").glob("*/SKILL.md"), *(TOOLS.parent / ".agents/roles").glob("*.md")]
+        self.assertGreater(len(files), 10)
+        for file in files:
+            for line in file.read_text().split("---\n")[1].splitlines():
+                value = line.partition(": ")[2]
+                self.assertTrue(value.startswith('"') or ": " not in value, f"{file.name}: {line}")
 
     def role(self, name, head="", body="You test."):
         file = self.repo / f".agents/roles/{name}.md"

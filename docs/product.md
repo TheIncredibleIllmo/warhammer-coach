@@ -20,9 +20,10 @@ The player has never held the dice. Take them by the hand, on every screen.
 3. **Show the units.** Both sides stand on screen with their own numbers, and the number in question is lit.
 4. **Never ask for a guess.** The player can work out every answer from what is on the screen.
 5. **One roll at a time:** hit, then wound, then save, then damage. Say who rolls and why.
-6. **Use the player's own army.** Without army files, the app uses an invented practice army.
+6. **Use the player's own army.** See [The player's army](#the-players-army).
 7. **Two languages, one lesson.** English and Spanish have the same steps, answers and dice.
 8. **Rules first.** Nothing is taught before it is in [`rules-check.md`](rules-check.md).
+9. **Help shows how, never what.** A question may carry `help` that says how to find the answer without giving it away.
 
 ## Lessons, in learning order
 Meet your unit, before the battle, how a turn works, command, movement, shooting, charge, fight, objectives, first stratagems, your army, your first turn. "Your army" only appears when the player has army notes.
@@ -51,15 +52,25 @@ The first time through a lesson earns 50 XP, a repeat 10. Shooting and fighting 
 ## Skills, in learning order
 Turn flow, movement, hit rolls, wound rolls, save rolls, charging, fighting, objectives, stratagems, first turn. 148 cards today. New cards make each card worth fewer points, so the total can drop a little when cards are added. No answers are lost.
 
+## Units page
+The tab **Units** explains each unit of the player's army: stats, abilities, weapons in plain words, and average damage against four typical targets (light infantry, armored squad, heavy infantry, big vehicle), worked out in code. Abilities the average leaves out are named with the weapon.
+
+## How to play this list
+`/plan` gives each unit one main job, a reason in numbers and advice. Four questions check whether the list can stop a big vehicle, clear a crowd, hold several objectives and get far quickly. The code works this out from the datasheets, never a language model. Damage numbers are averages, with everything in range. See the [jobs and checks](backend-design.md#army-plan).
+
 ## The player's army
-Read from `~/Downloads/40k-core-rules-text/<faction>/` each time, never stored in the repo:
+On `/list`, paste an export from the official app. The list stays on the player's computer. The page shows its name, source, points and detachment when available. Known units link to their guides; others say "No datasheet yet". The player can replace or stop using the pasted list.
+
+Lessons use the practice army unless the list has at least two known units, with a usable shooting weapon and a usable melee weapon. The page says when this happens.
+
+The app also reads files from `~/Downloads/40k-core-rules-text/<faction>/` each time, never stored in the repo:
 
 | File | What |
 | :--- | :--- |
 | `army-lists/*.txt` | The list, exported from the official app |
 | `datasheets/*.txt` | One unit each |
 | `army-notes.es.json` | Optional. The same notes in Spanish. Without it, Spanish shows the English ones |
-| `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`) and `stratagems` (same fields as `Stratagem.cs`), in our own words |
+| `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`), `stratagems` (same fields as `Stratagem.cs`), and `abilities` (name of an ability on the datasheet, then our plain words) |
 
 A weapon that the attack lesson cannot show correctly yet stays out of the picker, with the reason.
 
