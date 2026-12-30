@@ -24,7 +24,7 @@
 | :--- | :-: | :-: | :--- |
 | Gemma | 6 | 64,675 | One small file |
 | Claude Sonnet | 1 | 51,535, plus 326,808 cached | One slice |
-| Antigravity | 5, two not counted because the check was wrong | 113,577, plus 851,773 cached in all | A feature, a layout test, a bug fix in two files |
+| Antigravity | 7, two not judged because the check was wrong | 85,781, plus 1,013,827 cached in all | A feature, a layout test, fixes in two or three files |
 
 The work differs, so this is no ranking. Eight tasks are also too few for a firm verdict: the router waits for ten runs.
 
