@@ -37,7 +37,7 @@ tools/run_task.py docs/tasks/<name>.md --check-only   # is it small enough?
 tools/run_task.py docs/tasks/<name>.md
 ```
 
-Do not edit files in the same folder while it runs: it undoes changes outside its own file. Copies are kept in `.gemma/strays/`.
+Other agents can keep working on other files: it never touches what they have claimed (see [orchestration.md](orchestration.md)). Do not edit by hand while it runs: your changes look like the model's and are undone. Copies are kept in `.gemma/strays/`.
 
 ## Write a task it can solve
 ```

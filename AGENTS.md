@@ -10,6 +10,7 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 - Answers shown to the player are computed or checked in code, never decided by a language model.
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
 - Spend few tokens: read only what the task needs, load one skill, and search the web only when the repo has no answer.
+- "Collision" means another agent has that file or changed it. Never work around it: read the file again, take other work, or tell the user.
 - Do only the task asked. If it needs a design decision not covered here, stop and ask.
 
 ## Code
@@ -28,6 +29,7 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 | After an API contract change (in `UI/`) | `npm run api:types` |
 | End to end | `tools/stack.sh e2e` |
 | Hand a task to the cheapest model | `tools/run_task.py docs/tasks/<name>.md` |
+| Who is changing what | `tools/claims.py` |
 | Token report | `tools/usage.py report` |
 
 ## Skills: read the matching one first

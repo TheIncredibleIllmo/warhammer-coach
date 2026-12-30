@@ -29,6 +29,7 @@ PUSH = GIT + r"push\b"
 COMMIT = GIT + r"commit\b"
 SECRET = re.compile(r"(?:^|[/\s])(?:\.env(?!\.example)(?:\.\w+)*|appsettings\.(?:\w+\.)*\w*Local\.json)(?=$|\s)", re.IGNORECASE)
 GENERATED = re.compile(r"Migrations/.*(?:\.Designer|ModelSnapshot)\.cs$")
+READS = re.compile(r"read|view|list|search|fetch|grep|glob", re.IGNORECASE)
 DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic)$", re.IGNORECASE)
 
 
@@ -40,6 +41,17 @@ def tool_input(agent, event):
         return (event.get("toolCall") or {}).get("args") or {}
     call = event.get("tool_call") or event.get("tool_result") or {}
     return call.get("input") or {}
+
+
+def tool_name(event):
+    call = event.get("toolCall") or event.get("tool_call") or event.get("tool_result") or {}
+    return str(event.get("tool_name") or call.get("name") or "")
+
+
+def owner_of(agent, event):
+    """Who is asking. A task run by run_task.py is one owner, whichever tool works on it."""
+    session = event.get("session_id") or event.get("conversationId") or event.get("taskId") or ""
+    return os.environ.get("COACH_OWNER") or f"{agent}:{str(session)[-12:]}"
 
 
 def as_list(value):
@@ -92,8 +104,29 @@ def judge(agent, args):
     return None, ""
 
 
+def collision(agent, event):
+    """Claim what this call will change. Return why it must not run, or an empty string."""
+    import claims  # here, so the guard above works even if tools/ is broken
+
+    args, owner = tool_input(agent, event), owner_of(agent, event)
+    files = [] if commands(args) or READS.search(tool_name(event)) else paths(args)
+    if not files and not commands(args):
+        return ""
+    if os.environ.get("COACH_OWNER") and files:
+        mine = claims.held(owner)
+        outside = [f for f in claims.inside(files) if not any(claims.overlap(f, m) for m in mine)]
+        if mine and outside:
+            return f"Outside this task: {', '.join(outside)}. Change only {', '.join(mine)}."
+    if changed := claims.crashed(owner):
+        return (f"Collision: {', '.join(changed)} changed since your last edit, and not by you. "
+                "Read it again, keep the other change, then repeat this step.")
+    return claims.take(owner, files) if files else next(filter(None, (claims.shell(owner, c) for c in commands(args))), "")
+
+
 def pre(agent, event):
     decision, reason = judge(agent, tool_input(agent, event))
+    if decision != "deny" and (crash := collision(agent, event)):
+        decision, reason = "deny", crash
     if not decision:
         return {}
     if agent == "claude":
@@ -117,6 +150,9 @@ def post(agent, event):
             quiet(["dotnet", "format", "whitespace", str(file.parent), "--folder", "--include", file.name], file.parent)
         elif file.suffix in (".ts", ".tsx", ".css") and file.is_relative_to(UI):
             quiet(["node_modules/.bin/biome", "check", "--write", str(file)], UI)
+    import claims
+
+    claims.settle(owner_of(agent, event), paths(tool_input(agent, event)))
     return {}
 
 
@@ -154,12 +190,19 @@ def git(*args):
 
 
 def stop(agent, event):
-    """Keep the agent working while the code it changed does not build or pass."""
-    if event.get("stop_hook_active") or event.get("continuationActive") or os.environ.get("COACH_SCRIPTED"):
+    """Keep the agent working while the code it changed does not build or pass. Then free its files."""
+    if os.environ.get("COACH_SCRIPTED"):
         return {}  # run_task.py checks its own runs
-    failure = verify(git("status", "--porcelain", "-uall"))
+    import claims
+
+    owner = owner_of(agent, event)
+    again = event.get("stop_hook_active") or event.get("continuationActive")
+    failure = "" if again else verify(git("status", "--porcelain", "-uall"))
     if not failure:
+        claims.release(owner)
         return {}
+    if others := claims.held(owner, others=True):
+        failure += f"\nAnother agent is changing {', '.join(others)} right now. Leave failures there alone."
     return {"decision": "block" if agent == "claude" else "continue", "reason": failure}
 
 
@@ -168,6 +211,13 @@ def commit():
     leaked = [f for f in staged.splitlines() if DATA.search(f) or SECRET.search(f)]
     if leaked:
         sys.exit("Refusing to commit data or secret files:\n" + "\n".join(leaked))
+    import claims
+
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    owner = os.environ.get("COACH_OWNER") or f"claude:{session[-12:]}"
+    with claims.opened() as live:
+        if found := claims.taken(live, owner, staged.splitlines()):
+            sys.exit(claims.refusal(found))
     if failure := verify(staged):
         sys.exit(failure)
 

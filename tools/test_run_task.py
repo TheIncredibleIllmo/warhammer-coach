@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -44,7 +45,8 @@ class ToolTests(unittest.TestCase):
                         ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
         self.env = {**os.environ, "COACH_ROOT": str(self.repo), "COACH_HOME": str(self.home)}
-        self.env.pop("COACH_SCRIPTED", None)
+        for name in ("COACH_SCRIPTED", "COACH_OWNER", "CLAUDE_CODE_SESSION_ID"):
+            self.env.pop(name, None)
         for tool in ("cline", "agy", "claude"):
             self.fake(tool, "sys.exit('not expected')\n")
 
@@ -137,6 +139,47 @@ class RunTests(ToolTests):
         self.assertEqual("my unsaved work\n", (self.repo / "c.py").read_text())
         self.assertFalse((self.repo / "new.py").exists())
         self.assertEqual("broken", (self.repo / ".gemma/strays/new.py").read_text())
+
+    def claims(self):
+        file = self.repo / ".gemma/claims.json"
+        return json.loads(file.read_text()) if file.exists() else {}
+
+    def claim(self, name, owner):
+        file = self.repo / ".gemma/claims.json"
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(json.dumps({name: {"owner": owner, "at": time.time(), "sum": None}}))
+
+    def test_a_task_does_not_start_on_files_in_use(self):
+        self.claim("a.py", "antigravity:other")
+        result = self.run_task()
+
+        self.assertIn("a.py is being changed by antigravity:other", result.stderr)
+        self.assertEqual("start\n", (self.repo / "a.py").read_text())
+        self.assertEqual([], self.ledger())
+
+    def test_the_session_that_starts_a_task_hands_its_files_over(self):
+        self.claim("a.py", "claude:me")
+        self.env["CLAUDE_CODE_SESSION_ID"] = "me"
+        self.fake("cline", gemma_usage(100) + DONE)
+
+        self.assertEqual(0, self.run_task().returncode)
+
+    def test_a_task_holds_its_files_only_while_it_runs(self):
+        self.fake("cline", "Path('seen.json').write_text(Path('.gemma/claims.json').read_text())\n"
+                           "assert os.environ['COACH_OWNER'].startswith('task:task:')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertIn('"a.py"', (self.repo / ".gemma/strays/seen.json").read_text())
+        self.assertEqual({}, self.claims())
+
+    def test_another_agents_work_is_never_undone(self):
+        other = {"c.py": {"owner": "antigravity:other", "at": time.time(), "sum": None}}
+        self.fake("cline", f"s=Path('.gemma/claims.json');s.write_text(json.dumps({{**json.loads(s.read_text()), **{other!r}}}))\n"
+                           "Path('c.py').write_text('theirs')\nPath('b.py').write_text('stray')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertEqual("theirs", (self.repo / "c.py").read_text())
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
 
     def test_routing_by_size(self):
         self.assertIn("level 1", self.run_task("--check-only").stdout)

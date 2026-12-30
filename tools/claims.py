@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Keep two agents from changing the same file at the same time.
+
+    tools/claims.py                    who is editing what
+    tools/claims.py release <file>     take a file back from a crashed agent (or: release all)
+
+An agent claims a file by editing it. The hooks do that, see docs/orchestration.md. Nothing here reads
+a conversation: a claim is a file name, an owner, a time and a checksum.
+"""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+ROOT = Path(os.environ.get("COACH_ROOT") or Path(__file__).resolve().parents[1])
+STORE = ROOT / ".gemma/claims.json"
+STALE = 30 * 60  # seconds without a sign of life: the agent crashed or was closed
+
+# Shell commands that can change a file they name, and git commands that can change any file.
+WRITES = re.compile(r"(?<![=\-\d&])>(?!&|\s*/dev/null)|\b(?:sed\s+-\w*i|tee|mv|cp|rm|truncate|patch|git\s+(?:apply|rm|mv))\b"
+                    r"|\b(?:python3?|node)\s+(?:-\s|-c|-e|<<)")
+SWEEPS = re.compile(r"\bgit(?:\s+-C\s+\S+)?\s+(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
+
+
+@contextmanager
+def opened():
+    """The live claims, locked while in use and saved afterwards."""
+    STORE.parent.mkdir(exist_ok=True)
+    with open(STORE.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            claims = json.loads(STORE.read_text())
+        except (OSError, ValueError):
+            claims = {}
+        claims = {name: c for name, c in claims.items() if time.time() - c["at"] < STALE}
+        yield claims
+        fresh = STORE.with_suffix(".new")
+        fresh.write_text(json.dumps(claims, indent=1))
+        fresh.replace(STORE)
+
+
+def inside(names):
+    """Names relative to the repository. Files elsewhere are nobody's business."""
+    full = [(ROOT / n).resolve() for n in names]
+    return [str(f.relative_to(ROOT.resolve())) for f in full if f.is_relative_to(ROOT.resolve())]
+
+
+def overlap(one, other):
+    """The same file, or a folder and something in it."""
+    a, b = Path(one), Path(other)
+    return a == b or a in b.parents or b in a.parents
+
+
+def mentions(command, name):
+    """Does the command name this file, in full or from inside a folder?"""
+    words = [w.removeprefix("./") for w in re.split(r"[\s'\"`;|&<>()=,:]+", command) if w]
+    return any(name == w or name.endswith(f"/{w}") or f"/{name}/" in f"/{w}/" for w in words)
+
+
+def checksum(name):
+    file = ROOT / name
+    return hashlib.sha256(file.read_bytes()).hexdigest() if file.is_file() else ""
+
+
+def describe(name, claim):
+    return f"{name} is being changed by {claim['owner']}, last seen {int((time.time() - claim['at']) / 60)} min ago"
+
+
+def taken(claims, owner, names):
+    return [describe(n, c) for n, c in claims.items() if c["owner"] != owner and any(overlap(n, name) for name in names)]
+
+
+def refusal(found):
+    return ("Collision: " + "; ".join(found) + ". Work on something else, or wait until it is done. "
+            "If that agent crashed, ask the user to run: tools/claims.py release <file>")
+
+
+def take(owner, names):
+    """Claim files before changing them. Returns why not, or an empty string."""
+    names = inside(names)
+    with opened() as claims:
+        if found := taken(claims, owner, names):
+            return refusal(found)
+        for claim in claims.values():
+            if claim["owner"] == owner:
+                claim["at"] = time.time()
+        for name in names:
+            claims[name] = {"owner": owner, "at": time.time(), "sum": None}  # unknown until the change is done
+    return ""
+
+
+def shell(owner, command):
+    """The same for a shell command, as far as its text shows what it changes."""
+    with opened() as claims:
+        others = {n: c for n, c in claims.items() if c["owner"] != owner}
+        named = {n: c for n, c in others.items() if mentions(command, n)}
+        hit = others if SWEEPS.search(command) else named if WRITES.search(command) else {}
+        if hit:
+            return refusal([describe(n, c) for n, c in hit.items()])
+        for claim in claims.values():
+            if claim["owner"] == owner:
+                claim.update(at=time.time(), sum=None)
+    return ""
+
+
+def crashed(owner):
+    """The owner's files that somebody else changed since the owner's last change. Reported once."""
+    with opened() as claims:
+        mine = {n: c for n, c in claims.items() if c["owner"] == owner and c["sum"] is not None}
+        changed = [n for n, c in mine.items() if checksum(n) != c["sum"]]
+        for name in changed:
+            claims[name]["sum"] = checksum(name)
+    return changed
+
+
+def settle(owner, names=()):
+    """A change is done: remember how the owner left its files."""
+    done = inside(names)
+    with opened() as claims:
+        for name, claim in claims.items():
+            if claim["owner"] == owner and (claim["sum"] is None or name in done) and not (ROOT / name).is_dir():
+                claim["sum"] = checksum(name)
+
+
+def release(owner="", names=()):
+    """Drop an owner's claims, only those on `names` when given. Without an owner: anybody's."""
+    names = inside(names)
+    with opened() as claims:
+        for name in list(claims):
+            if owner in ("", claims[name]["owner"]) and (not names or any(overlap(name, n) for n in names)):
+                del claims[name]
+
+
+def held(owner, others=False):
+    """The names this owner has claimed, or with `others` the ones everybody else has."""
+    with opened() as claims:
+        return [n for n, c in claims.items() if (c["owner"] != owner) == others]
+
+
+def main():
+    if sys.argv[1:2] == ["release"] and len(sys.argv) == 3:
+        release(names=() if sys.argv[2] == "all" else [sys.argv[2]])
+    elif len(sys.argv) > 1:
+        sys.exit(__doc__)
+    with opened() as claims:
+        print("\n".join(describe(n, c) for n, c in claims.items()) or "Nobody is changing anything.")
+
+
+if __name__ == "__main__":
+    main()
