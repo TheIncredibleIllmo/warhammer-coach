@@ -18,9 +18,11 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+import repos
+
 ROOT = Path(os.environ.get("COACH_ROOT", Path(__file__).resolve().parents[1]))
 HOME = Path(os.environ.get("COACH_HOME", Path.home()))
-LEDGER = ROOT / ".usage" / "runs.jsonl"
+LEDGER = repos.MAIN / ".usage" / "runs.jsonl"
 
 ENOUGH_RUNS = 10  # fewer than this and the routing does not change
 LOW_PASS_RATE = 0.5
@@ -113,7 +115,7 @@ READERS = {"claude": claude_usage, "antigravity": agy_usage}
 
 
 def claude_transcripts():
-    return (HOME / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(ROOT))).glob("*.jsonl")
+    return (HOME / ".claude/projects" / re.sub(r"[^A-Za-z0-9]", "-", str(repos.MAIN))).glob("*.jsonl")
 
 
 def agy_transcript(session):

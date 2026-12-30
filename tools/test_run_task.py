@@ -759,6 +759,25 @@ class RunTests(ToolTests):
         self.assertEqual("vrrrr", counter.read_text())
         self.assertIn("The new tests passed 5 times.", result.stdout)
 
+    def test_a_copy_shares_the_ledger_the_quota_list_and_the_gemma_lane(self):
+        copy = self.top / "copy"
+        subprocess.run(["git", "worktree", "add", "-q", "-b", "agy/copy", str(copy)], cwd=self.repo, check=True,
+                       env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})  # a commit hook sets them
+        self.env["COACH_ROOT"] = str(copy)
+        self.fake("cline", "import fcntl\ntry:\n    fcntl.flock(open(%r, 'w'), fcntl.LOCK_EX | fcntl.LOCK_NB)\n    sys.exit('the lane is free')\n"
+                           "except BlockingIOError:\n    pass\n" % str(self.repo / ".gemma/gemma.lane") + DONE + gemma_usage(100))
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["gemma"], [r["tool"] for r in self.ledger()])
+        self.assertFalse((copy / ".usage").exists())
+        self.assertEqual("start\n", (self.repo / "a.py").read_text())
+        self.fake("copilot", copilot_usage(0))
+        off = {"copilot": "2099-01-01T00:00:00+00:00"}
+        (self.repo / ".gemma/off.json").write_text(json.dumps(off))
+        (copy / "a.py").write_text("start\n")
+        self.assertIn("quota", (r := self.run_task("--tool", "copilot")).stdout + r.stderr)
+
     def test_which_files_hold_tests(self):
         code = "import run_task, sys; print([run_task.is_test_file(p) for p in sys.argv[1:]])"
         for expected, names in ((True, ("tools/test_a.py", "a.test.ts", "a.test.tsx", "UI/src/A.stories.tsx", "a.spec.ts", "ATests.cs")),

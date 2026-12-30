@@ -34,6 +34,7 @@ from trim import failures_only
 
 ROOT = usage.ROOT
 WORK = ROOT / ".gemma"
+SHARED = repos.MAIN / ".gemma"
 ROLES = ROOT / ".agents" / "roles"
 
 # Gemma's window is 32K. These limits keep it from ever filling up.
@@ -43,7 +44,7 @@ ROTATE_AT = 24_000
 WINDOW_FULL = "window nearly full"
 QUOTA_USED = "quota used up"
 DID_NOT_START = "did not start"
-OFF_FILE = WORK / "off.json"
+OFF_FILE = SHARED / "off.json"
 OFF_HOURS = 24
 
 TRIES = 3        # the first one and two more, for the whole task (the owner's rule)
@@ -181,7 +182,7 @@ def off_tools():
 
 def mark_off(tool):
     """Remember that a tool's quota is used up for the next 24 hours."""
-    WORK.mkdir(exist_ok=True)
+    SHARED.mkdir(exist_ok=True)
     until = datetime.now(timezone.utc) + timedelta(hours=OFF_HOURS)
     try:
         data = json.loads(OFF_FILE.read_text())
@@ -242,8 +243,9 @@ def route(task, records):
 
 def lock_lane(name):
     """Wait for one lane file. The system frees it when the file closes or this process ends."""
-    WORK.mkdir(exist_ok=True)
-    lane = open(WORK / f"{name}.lane", "w")
+    folder = SHARED if name == "gemma" else WORK  # there is one Gemma for all copies
+    folder.mkdir(exist_ok=True)
+    lane = open(folder / f"{name}.lane", "w")
     try:
         fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
