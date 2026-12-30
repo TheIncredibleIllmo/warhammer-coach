@@ -102,7 +102,7 @@ flowchart TB
 | :--- | :--- |
 | Two agents edit one file | The second is refused and told who has it |
 | A recognized shell write command names a claimed file | Refused |
-| Claude Code changes files with a script while tasks run | It claims them first: `tools/claims.py take <file>`. Unclaimed changes made during a session in the same repo may be undone, with a copy in `.gemma/strays` |
+| Claude Code changes files with a script while tasks run | It claims them first: `tools/claims.py take <file>`. Unclaimed changes made during a session in the same repo may be undone, with a copy in `.gemma/strays`. New files and commits always stay |
 | `git stash`, `switch`, `checkout`, `restore`, `reset`, `merge`, `rebase`, `pull` in a repo where another agent is working | Refused when the command can change files there. If the repo cannot be determined, all other claims block it |
 | Someone, you included, changes a file an agent is working on | The agent must read it again before its next change |
 | A commit contains a file another agent is changing | Refused |

@@ -40,7 +40,7 @@ tools/run_task.py docs/tasks/<name>.md --check-only   # is it small enough?
 tools/run_task.py docs/tasks/<name>.md
 ```
 
-Other agents can keep working on their claimed files outside the task (see [orchestration.md](orchestration.md)). Unclaimed changes outside the task in the same repo may be undone; copies are kept in `.gemma/strays/`.
+Other agents can keep working on their claimed files outside the task (see [orchestration.md](orchestration.md)). Unclaimed changes outside the task in the same repo may be undone; copies are kept in `.gemma/strays/`. New files that git does not know, and files committed during the run, are never touched: the runner names the new ones.
 
 ## Write a task it can solve
 ```

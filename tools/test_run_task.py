@@ -155,8 +155,45 @@ class RunTests(ToolTests):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("keep\n", (self.repo / "b.py").read_text())
         self.assertEqual("my unsaved work\n", (self.repo / "c.py").read_text())
-        self.assertFalse((self.repo / "new.py").exists())
-        self.assertEqual("broken", (self.repo / ".gemma/strays/new.py").read_text())
+        self.assertEqual("broken", (self.repo / ".gemma/strays/b.py").read_text())
+
+    def test_a_new_file_is_named_but_never_removed(self):
+        self.fake("cline", "Path('notes.md').write_text('the owner put this here')\n" + DONE)
+        result = self.run_task()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("the owner put this here", (self.repo / "notes.md").read_text())
+        self.assertIn("left in place: notes.md", result.stdout)
+        self.assertNotIn("undid", result.stdout)
+
+    def test_an_existing_file_committed_during_the_session_is_left_alone(self):
+        (self.repo / "b.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nPath('b.py').write_text('newer work')\n"
+                           "subprocess.run(['git', 'add', 'b.py'], check=True)\n"
+                           "subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'other'], check=True)\n" + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("newer work", (self.repo / "b.py").read_text())
+        self.assertNotIn("undid", result.stdout)
+
+    def test_a_new_file_committed_during_the_session_is_left_alone(self):
+        (self.repo / "new.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nPath('new.py').write_text('newer work')\n"
+                           "subprocess.run(['git', 'add', 'new.py'], check=True)\n"
+                           "subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'other'], check=True)\n" + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("newer work", (self.repo / "new.py").read_text())
+        self.assertNotIn("undid", result.stdout)
+
+    def test_unsaved_work_discarded_without_a_commit_is_put_back(self):
+        (self.repo / "b.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nsubprocess.run(['git', 'checkout', '--', 'b.py'], check=True)\n" + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("my unsaved work", (self.repo / "b.py").read_text())
 
     def test_a_renamed_file_gets_its_old_name_back(self):
         self.fake("cline", "import subprocess\nsubprocess.run(['git', 'mv', 'b.py', 'moved.py'])\n" + gemma_usage(100) + DONE)
@@ -242,7 +279,7 @@ class RunTests(ToolTests):
                            "assert os.environ['COACH_OWNER'].startswith('task:task:')\n" + gemma_usage(100) + DONE)
         self.run_task()
 
-        self.assertIn('"a.py"', (self.repo / ".gemma/strays/seen.json").read_text())
+        self.assertIn('"a.py"', (self.repo / "seen.json").read_text())
         self.assertEqual({}, self.claims())
 
     def test_another_agents_work_is_never_undone(self):

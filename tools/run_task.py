@@ -215,13 +215,24 @@ def allowed(name, task):
     return any(name == e or name.startswith(e.rstrip("/") + "/") for e in task.edit)
 
 
-def undo_strays(before, task, since):
-    """Put back every file the model touched outside its task. Copies go to .gemma/strays."""
+def committed_version(name):
+    return repos.committed(name) if repos.in_last_commit(name) else None
+
+
+def undo_strays(start, task, since):
+    """Put back every file the model touched outside its task. Copies go to .gemma/strays.
+    A new file that git does not know may be the owner's, so it stays and is only named."""
+    before, commits = start
     after = changed_files(task)
     clean = b"\0clean"
     others = claims.protected(owner_of(task), since)  # another agent's work is not ours to undo
     strays = [n for n in {**before, **after} if not allowed(n, task) and before.get(n, clean) != after.get(n, clean)
-              and not any(claims.overlap(n, o) for o in others)]
+              and not any(claims.overlap(n, o) for o in others)
+              and (n not in commits or commits[n] == committed_version(n))]
+    new = [n for n in strays if n not in before and not repos.in_last_commit(n) and not repos.tracked([n])]
+    if new:
+        print(f"  New, not part of the task, left in place: {', '.join(new)}", flush=True)
+    strays = [n for n in strays if n not in new]
     for name in strays:
         file = ROOT / name
         if after.get(name) is not None:  # never lose anything: it may be someone else's edit
@@ -232,7 +243,7 @@ def undo_strays(before, task, since):
         if name not in before or after.get(name) is None:
             repos.unstage(name)  # `git mv` and `git rm` stage what they do
         if name not in before:
-            original = repos.committed(name) if repos.in_last_commit(name) else None
+            original = committed_version(name)
         if original is None:
             file.unlink(missing_ok=True)
         else:
@@ -447,9 +458,10 @@ def run_level(runner, task, handoff, limit):
         left = runner.seconds if runner.level == 1 else runner.seconds - (time.monotonic() - started)
         since = time.time()
         before = changed_files(task)
+        commits = {n: committed_version(n) for n in before}
         session = run_session(runner, build_prompt(task, runner, handoff), (left, runner.budget and runner.budget - used))
         sessions.append(session)
-        strays = undo_strays(before, task, since)
+        strays = undo_strays((before, commits), task, since)
         try:
             failure = "Interrupted." if session.ended == "interrupted" else check(task, original)
         except (KeyboardInterrupt, SystemExit):
