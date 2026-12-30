@@ -675,6 +675,31 @@ class RunTests(ToolTests):
         self.assertNotIn("The check fails now", result.stdout)
         self.assertEqual(1, len(self.ledger()))
 
+    def test_a_bad_branch_with_origin_stops_before_starting(self):
+        origin = self.top / "origin.git"
+        subprocess.run(["git", "init", "--bare", "-b", "main", str(origin)], check=True, capture_output=True)
+        subprocess.run(["git", "branch", "-M", "main"], cwd=self.repo, check=True)
+        subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=self.repo, check=True)
+        subprocess.run(["git", "push", "-u", "origin", "main"], cwd=self.repo, check=True, capture_output=True)
+
+        result = self.run_task()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn("Not started.", result.stderr)
+        self.assertIn("main", result.stderr)
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
+
+    def test_unfinished_work_without_origin_stops_before_starting(self):
+        (self.repo / ".git" / "CHERRY_PICK_HEAD").write_text("abc\n")
+        result = self.run_task()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn("Not started.", result.stderr)
+        self.assertIn("cherry-pick", result.stderr.lower())
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
+
 
 class UsageTests(ToolTests):
     def claude_session(self, name, output=50):

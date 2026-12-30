@@ -25,6 +25,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import branches
 import claims
 import repos
 import usage
@@ -635,6 +636,21 @@ def climb(task, options, start):
         runner = following
 
 
+def check_branches(task):
+    """Check the repos of the task before claiming or running anything."""
+    folders = sorted({repos.home(e)[0] for e in task.edit})
+    targets = [(branches.label(f), repos.ROOT / f) for f in folders]
+    fetched = branches.fetch_repos([path for _, path in targets])
+    problems = []
+    for name, path in targets:
+        if fetched.get(path) is False:
+            print(f"{name}: fetch failed; using what is known.", file=sys.stderr)
+        problems.extend(branches.check_repo(name, path))
+    if problems:
+        print("Not started.\n" + "\n".join(problems), file=sys.stderr)
+        sys.exit(2)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("task", type=Path)
@@ -656,13 +672,16 @@ def main():
         return
 
     lanes = wait_for_lane(task)  # held until the end
-    claim(task)
     try:
-        if not options.no_first_check:
-            first_check(task)
-        record, handoff = climb(task, options, (level, why))
+        check_branches(task)
+        claim(task)
+        try:
+            if not options.no_first_check:
+                first_check(task)
+            record, handoff = climb(task, options, (level, why))
+        finally:
+            claims.release(owner_of(task))
     finally:
-        claims.release(owner_of(task))
         for lane in lanes:
             lane.close()
     if record["passed"]:

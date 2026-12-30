@@ -15,6 +15,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - 13 of 84 runs failed because the check was wrong, not the agent. Run the check on the untouched code first: it must fail, and for the right reason.
 - Every file that the check needs changed belongs in `edit:`.
 - Name exact words of the app only after looking them up in the code.
+- Gemma lost 9 minutes on two edits that Ollama could not parse: broken quotes in a new file full of mixed quotes. Give Gemma few quotes, and the first lines ready to copy.
 
 ## Writing tests
 - Dice are random. A test that needs a certain result sets the seed, or repeats until it has one. Run a new test five times.

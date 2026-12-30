@@ -1,17 +1,18 @@
+#!/usr/bin/env python3
 """Give each task its own git worktree copy of the project."""
-import argparse, os, re, shutil, subprocess, sys, time
+import argparse, os, shutil, subprocess, sys, time
+import branches
 import repos
 
 WORK = repos.ROOT.parent / "warhammer-coach-work"
-VALID_NAME = re.compile(r"[A-Za-z0-9-]+")
 
 
 def label(folder):
-    return folder or "hub"
+    return branches.label(folder)
 
 
 def check_name(name):
-    if not VALID_NAME.fullmatch(name):
+    if not branches.VALID_TOPIC.fullmatch(name):
         raise ValueError(f"Invalid workspace name: {name}")
     return WORK / name
 
@@ -28,9 +29,14 @@ def status_lines(cwd):
     return git(cwd, ["status", "--porcelain", "-uall", "--no-renames"]).splitlines()
 
 
+def worktree_branch(wt):
+    return git(wt, ["branch", "--show-current"]).strip()
+
+
 def unique_commits(cwd, branch):
+    """Commits that would be lost with this branch, or with a checkout that is on no branch."""
     others = [r for r in git(cwd, ["for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes"]).splitlines() if r != f"refs/heads/{branch}"]
-    return int(git(cwd, ["rev-list", "--count", branch, *(["--not", *others] if others else [])]).strip() or 0)
+    return int(git(cwd, ["rev-list", "--count", branch or "HEAD", *(["--not", *others] if others else [])]).strip() or 0)
 
 
 def format_age(mtime):
@@ -47,6 +53,28 @@ def parse_at(values, folders):
             raise ValueError(f"Invalid --at value: {item}")
         picks[repo] = commit
     return picks
+
+
+def validate_from(base):
+    if not base:
+        return
+    if not base.startswith("claude/") or not branches.VALID_BRANCH.fullmatch(base):
+        raise ValueError(f"Invalid --from branch: {base} (must be claude/<topic>)")
+
+
+def start_point(folder, picks, base):
+    name = label(folder)
+    if name in picks:
+        return picks[name]
+    cwd = repos.ROOT / folder
+    if base:
+        for ref in (f"refs/heads/{base}", f"refs/remotes/origin/{base}"):
+            if branches.has_ref(cwd, ref):
+                missing = branches.missing_from_origin(cwd, ref)
+                if missing > 0:
+                    raise ValueError(f"{name}: {base} is missing {missing} commit(s) from origin/main")
+                return base if ref.startswith("refs/heads/") else f"origin/{base}"
+    return "origin/main" if branches.has_ref(cwd, "refs/remotes/origin/main") else "HEAD"
 
 
 def copy_modules(dest, folders):
@@ -74,25 +102,34 @@ def warn_private(folders):
 
 def cleanup(created, dest):
     for folder, wt in reversed(created):
+        branch = worktree_branch(wt) if wt.exists() else ""
         git(repos.ROOT / folder, ["worktree", "remove", "--force", str(wt)])
-        git(repos.ROOT / folder, ["branch", "-D", f"work/{dest.name}"])
+        if branch:
+            git(repos.ROOT / folder, ["branch", "-D", branch])
     if dest.exists():
         shutil.rmtree(dest)
 
 
-def add_workspace(name, at_values):
-    dest = check_name(name)
+def add_workspace(args):
+    dest = check_name(args.name)
+    validate_from(args.base)
     if dest.exists():
-        raise ValueError(f"Workspace already exists: {name}")
+        raise ValueError(f"Workspace already exists: {args.name}")
     folders, created = repos.folders(), []
-    picks = parse_at(at_values, folders)
+    picks = parse_at(args.at, folders)
+    fetched = branches.fetch_repos([repos.ROOT / f for f in folders])
+    for folder in folders:
+        if fetched.get(repos.ROOT / folder) is False:
+            raise RuntimeError(f"{label(folder)}: fetch failed")
+    starts = {folder: start_point(folder, picks, args.base) for folder in folders}
     for folder in folders:
         if status_lines(repos.ROOT / folder):
             print(f"{label(folder)}: uncommitted changes left in project folder", file=sys.stderr)
+    branch = f"{args.agent}/{args.name}"
     try:
         for folder in folders:
             wt = dest / folder if folder else dest
-            git(repos.ROOT / folder, ["worktree", "add", "-b", f"work/{name}", str(wt), picks.get(label(folder), "HEAD")], check=True)
+            git(repos.ROOT / folder, ["worktree", "add", "--no-track", "-b", branch, str(wt), starts[folder]], check=True)
             created.append((folder, wt))
         copy_modules(dest, folders)
     except Exception:
@@ -106,10 +143,12 @@ def list_workspaces():
     if not WORK.exists():
         return
     for ws in sorted(p for p in WORK.iterdir() if p.is_dir()):
-        parts = [
-            f"{label(f)}:{unique_commits(ws / f if f else ws, f'work/{ws.name}')}c/{len(status_lines(ws / f if f else ws))}u"
-            for f in ("", *repos.PARTS) if ((ws / f if f else ws) / ".git").exists()
-        ]
+        parts = []
+        for f in ("", *repos.PARTS):
+            wt = ws / f if f else ws
+            if (wt / ".git").exists():
+                branch = worktree_branch(wt)
+                parts.append(f"{label(f)}:{unique_commits(wt, branch)}c/{len(status_lines(wt))}u")
         print(f"{ws.name} ({format_age(ws.stat().st_mtime)})  {'  '.join(parts)}")
 
 
@@ -120,8 +159,10 @@ def remove_workspace(name):
     folders = [f for f in ("", *repos.PARTS) if ((dest / f if f else dest) / ".git").exists()]
     problems = []
     for folder in folders:
-        dirty = len(status_lines(dest / folder if folder else dest))
-        commits = unique_commits(repos.ROOT / folder, f"work/{name}")
+        wt = dest / folder if folder else dest
+        branch = worktree_branch(wt)
+        dirty = len(status_lines(wt))
+        commits = unique_commits(wt, branch)
         if dirty or commits:
             problems.append(f"{label(folder)}: {dirty} uncommitted file(s), {commits} commit(s) on no other branch")
     if problems:
@@ -129,17 +170,49 @@ def remove_workspace(name):
     cleanup([(f, dest / f if f else dest) for f in folders], dest)
 
 
+def handover_workspace(name, owner):
+    dest = check_name(name)
+    if not dest.exists():
+        raise ValueError(f"Workspace not found: {name}")
+    folders = [f for f in ("", *repos.PARTS) if ((dest / f if f else dest) / ".git").exists()]
+    moves = []
+    for folder in folders:
+        wt = dest / folder if folder else dest
+        branch = worktree_branch(wt)
+        if not branch:
+            raise RuntimeError(f"{label(folder)}: detached HEAD, cannot rename branch")
+        topic = branch.split("/", 1)[1] if "/" in branch else name
+        new_branch = f"{owner}/{topic}"
+        if branch != new_branch and branches.has_ref(wt, f"refs/heads/{new_branch}"):
+            raise RuntimeError(f"{label(folder)}: branch {new_branch} already exists")
+        if branch != new_branch:
+            moves.append((wt, branch, new_branch))
+    for wt, old, new in moves:
+        git(wt, ["branch", "-m", old, new], check=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="workspace.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_add = sub.add_parser("add")
     p_add.add_argument("name")
+    p_add.add_argument("--agent", required=True, choices=branches.OWNERS)
+    p_add.add_argument("--from", dest="base", default="")
     p_add.add_argument("--at", action="append", default=[])
     sub.add_parser("list")
     sub.add_parser("remove").add_argument("name")
+    p_hand = sub.add_parser("handover")
+    p_hand.add_argument("name")
+    p_hand.add_argument("owner", choices=branches.OWNERS)
     args = parser.parse_args(argv)
     try:
-        {"add": lambda: add_workspace(args.name, args.at), "list": list_workspaces, "remove": lambda: remove_workspace(args.name)}[args.cmd]()
+        actions = {
+            "add": lambda: add_workspace(args),
+            "list": list_workspaces,
+            "remove": lambda: remove_workspace(args.name),
+            "handover": lambda: handover_workspace(args.name, args.owner),
+        }
+        actions[args.cmd]()
     except (ValueError, RuntimeError) as exc:
         sys.exit(f"{exc}")
 
