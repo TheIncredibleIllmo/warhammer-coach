@@ -25,7 +25,7 @@ case "${1:-}" in
     down
     trap down EXIT
     COACH_EPHEMERAL=true up
-    (cd ../UI && npm run -s test:e2e)
+    (cd ../e2e && npm test)
     ;;
   *) echo "Usage: tools/stack.sh up | down | e2e" >&2; exit 2 ;;
 esac

@@ -4,6 +4,7 @@
 ```
 API/
   Coach.slnx  Directory.Build.props  global.json
+  azure-pipelines.yml       build and tests
   openapi/Api.json          contract, refreshed by every build
   src/AppHost/              Aspire: PostgreSQL, API and UI
   src/Api/Features/<Area>/  one file per use case, plus the area's repository
@@ -27,6 +28,21 @@ API/
 | `GET /api/army` | `GetArmy` |
 
 `GetLesson` builds the steps in code from the units on stage and rolls the dice itself, so every answer and result is computed. In lessons about attacks, `unit`, `weapon` and `target` choose who is on stage.
+
+## Results, not exceptions
+A handler or repository returns `Result<T>`: a value, or an `Error` with a kind, a code and a message for the player. `ToHttp()` in `Common/Result.cs` is the only place that turns one into HTTP.
+
+| Result | HTTP |
+| :--- | :--- |
+| Value | 200 with the plain body, or 204 |
+| `Error.NotFound` | 404, problem details with `code` |
+| Invalid input | 400, problem details with `code` and `errors` per field |
+| Anything unexpected, such as no database | 500 from the global handler. Logged, details never sent |
+
+`ArchitectureTests` fails on a `throw` in our code and on an endpoint that skips this.
+
+## Two languages
+`T("English", "español")` stands where the text is used, so a change to one is a change beside the other. The request's `Accept-Language` decides: any Spanish gives `es-419`, everything else `en-US`. Keys, ids and names printed in the books never change with the language. `LanguageTests` plays both and compares cards, answers and dice.
 
 ## Data
 ```mermaid
@@ -57,7 +73,8 @@ erDiagram
 | :--- | :--- | :--- |
 | Dispatch | Endpoint calls the repository, or a small `Handler` when there is logic | A mediator adds a layer with no use yet |
 | Repository | One small interface per area | No generic `IRepository<T>` |
-| Validation | FluentValidation in an endpoint filter | One standard `ValidationProblem` response |
+| Validation | FluentValidation in an endpoint filter | Same problem details as every other error |
+| Errors | `Result<T>`, written by us in one file | A library for this is bigger than the need |
 | Parameter limit | Reflection test, 3 at most | Holds for every agent |
 | Schema names | Prefixed with the slice name | Nested `Request` types overwrote each other in OpenAPI |
 | Army | Read from local text files on every request, never stored | The files hold game text that must not leave the owner's folder, and a corrected file counts at once |

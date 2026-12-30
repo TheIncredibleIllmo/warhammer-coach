@@ -26,6 +26,7 @@ flowchart TB
 | Run a task | `tools/run_task.py docs/tasks/<name>.md` |
 | Only see where it would go | add `--check-only` |
 | Choose the level or tool | `--level 3`, `--tool claude` |
+| Say how the job is done | `role: tester` in the header of the task. Roles are in `.agents/roles/` |
 | See the numbers | `tools/usage.py report` |
 | Checks passed but the work is weak | `tools/usage.py reject <name>` |
 | The check itself was wrong | `tools/usage.py void <name>` |
@@ -33,7 +34,7 @@ flowchart TB
 ## Levels and limits
 | Level | Tool | For | Limits |
 | :-: | :--- | :--- | :--- |
-| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 3 sessions, 5 minutes each |
+| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 3 sessions, 10 minutes each |
 | 2 | Antigravity, or Claude Sonnet | A slice or component from a spec | 2 sessions, 300K tokens, 15 minutes together |
 | 3 | Claude Opus | Design, schema, hard bugs, final review | 2 sessions, 400K tokens, 20 minutes together |
 
@@ -46,7 +47,7 @@ flowchart TB
 ## What is logged
 One line per tool and task, or per session and model, in `.usage/runs.jsonl`. It is git-ignored and stays on this computer.
 
-Tool, model, task name, level, tokens in, cached and out, seconds, sessions, passed, why it stopped, where it moved, session ids. **Never** prompts, file contents, command output or secrets.
+Tool, model, task name, role, level, tokens in, cached and out, seconds, sessions, passed, why it stopped, where it moved, session ids. **Never** prompts, file contents, command output or secrets.
 
 | Source | Where the numbers come from |
 | :--- | :--- |
@@ -62,6 +63,8 @@ Interactive sessions are recorded by a `SessionEnd` hook in Claude Code. Antigra
 
 ## Reading the report
 **Tokens per passed task** is the number to lower. It counts failed runs too, so a cheap model that fails often looks as expensive as it is.
+
+**Roles** shows the same numbers for each role and tool: who is good at what. Runs without a role show as `none`.
 
 | You see | Do |
 | :--- | :--- |

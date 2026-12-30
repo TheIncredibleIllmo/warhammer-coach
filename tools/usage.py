@@ -172,17 +172,32 @@ def fresh_tokens(runs):
     return sum(r["tokens_in"] + r["tokens_out"] for r in runs)
 
 
-def per_pass(runs):
-    """All tokens, failed runs included, divided by the tasks that passed."""
-    passed = sum(r["passed"] for r in judged(runs))
-    return fresh_tokens(runs) / passed if passed else None
+def per_pass(runs, cached=False):
+    """Tokens of judged runs, failed ones included, divided by the tasks that passed."""
+    done = judged(runs)
+    passed = sum(r["passed"] for r in done)
+    if not passed:
+        return None
+    tokens = fresh_tokens(done) + (sum(r["tokens_cached"] for r in done) if cached else 0)
+    return tokens / passed
 
 
-def group(records):
+def group(records, key=lambda r: (r["tool"], r["model"])):
     groups = defaultdict(list)
     for record in records:
-        groups[record["tool"], record["model"]].append(record)
+        groups[key(record)].append(record)
     return sorted(groups.items())
+
+
+def summary(runs):
+    return (len(runs), f"{pass_rate(runs):.0%}" if judged(runs) else "not judged",
+            f"{per_pass(runs):,.0f}" if per_pass(runs) else "no pass yet",
+            f"{sum(r['seconds'] for r in runs) / len(runs):.0f}s")
+
+
+def out_per_second(runs):
+    seconds = sum(r["seconds"] for r in runs)
+    return f"{sum(r['tokens_out'] for r in runs) / seconds:.1f}" if seconds else "0.0"
 
 
 def total(runs, field):
@@ -210,19 +225,31 @@ def advice(records):
 
 def report(records):
     scripted, interactive = scripted_runs(records), [r for r in records if r["kind"] == "interactive"]
-    task_rows = [(tool, model, len(runs), f"{pass_rate(runs):.0%}" if judged(runs) else "not judged", f"{per_pass(runs):,.0f}" if per_pass(runs) else "no pass yet",
-                  total(runs, "tokens_in"), total(runs, "tokens_cached"), total(runs, "tokens_out"),
-                  f"{sum(r['seconds'] for r in runs) / len(runs):.0f}s", total(runs, "sessions"),
-                  sum(bool(r.get("escalated_to")) for r in runs))
-                 for (tool, model), runs in group(scripted)]
+    task_rows = []
+    for (tool, model), runs in group(scripted):
+        count, rate, cost, average = summary(runs)
+        with_cached = per_pass(runs, cached=True)
+        task_rows.append((tool, model, count, rate, cost,
+                          f"{with_cached:,.0f}" if with_cached is not None else "no pass yet",
+                          total(runs, "tokens_in"), total(runs, "tokens_cached"),
+                          total(runs, "tokens_out"), out_per_second(runs), average, total(runs, "sessions"),
+                          sum(bool(r.get("escalated_to")) for r in runs)))
+    role_rows = [(role, tool, *summary(runs))
+                 for (role, tool), runs in group(scripted, lambda r: (r.get("role") or "none", r["tool"]))]
     session_rows = [(tool, model, len(runs), total(runs, "tokens_in"), total(runs, "tokens_cached"), total(runs, "tokens_out"))
                     for (tool, model), runs in group(interactive)]
     moves = [(r["at"][:10], r["task"], r["tool"], r["escalated_to"], r["stopped"]) for r in scripted if r.get("escalated_to")]
     return "\n\n".join([
         "## Tasks",
-        table(["Tool", "Model", "Runs", "Pass rate", "Tokens per passed task", "In", "Cached", "Out", "Average time", "Sessions", "Escalated"], task_rows)
+        table(["Tool", "Model", "Runs", "Pass rate", "Tokens per passed task", "With cached", "In", "Cached", "Out",
+               "Out per second", "Average time", "Sessions", "Escalated"], task_rows)
         if task_rows else "No scripted runs yet.",
-        "Tokens per passed task counts in plus out, failed runs included. Cached tokens are separate.",
+        "Tokens per passed task counts in plus out of judged runs, failed ones included. "
+        "Gemma's tool reports no cache, so compare tools by With cached. "
+        "A low Out per second for Gemma means a busy computer, not a bad model.",
+        "## Roles",
+        table(["Role", "Tool", "Runs", "Pass rate", "Tokens per passed task", "Average time"], role_rows)
+        if role_rows else "No scripted runs yet.",
         "## Interactive sessions",
         table(["Tool", "Model", "Sessions", "In", "Cached", "Out"], session_rows) if session_rows else "None logged yet.",
         "## Escalations",
@@ -245,7 +272,7 @@ def void(task):
     if not runs:
         sys.exit(f"No failed run of {task} in the ledger.")
     save([{**r, "passed": None, "stopped": "check was wrong"} for r in runs])
-    print(f"{len(runs)} failed run(s) of {task} are no longer judged. Their tokens still count.")
+    print(f"{len(runs)} failed run(s) of {task} are no longer judged. They count neither for nor against the tool.")
 
 
 def main():

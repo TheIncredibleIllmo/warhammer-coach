@@ -140,6 +140,61 @@ class RunTests(ToolTests):
         self.assertFalse((self.repo / "new.py").exists())
         self.assertEqual("broken", (self.repo / ".gemma/strays/new.py").read_text())
 
+    def test_a_renamed_file_gets_its_old_name_back(self):
+        self.fake("cline", "import subprocess\nsubprocess.run(['git', 'mv', 'b.py', 'moved.py'])\n" + gemma_usage(100) + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+        self.assertFalse((self.repo / "moved.py").exists())
+
+    def test_renaming_a_file_with_unsaved_work_leaves_nothing_staged(self):
+        (self.repo / "b.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nsubprocess.run(['git', 'mv', 'b.py', 'moved.py'])\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        staged = subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=self.repo, capture_output=True, text=True).stdout
+        self.assertEqual("", staged)
+        self.assertEqual("my unsaved work", (self.repo / "b.py").read_text())
+        self.assertFalse((self.repo / "moved.py").exists())
+
+    def test_broken_notes_about_finished_work_stop_nothing(self):
+        file = self.repo / ".gemma/released.json"
+        file.parent.mkdir(exist_ok=True)
+        for broken in ('{"b.py": {}}', '{"b.py": {"owner": "x", "at": "soon"}}', '{"b.py": 1}', "[]", "{"):
+            with self.subTest(broken):
+                (self.repo / "a.py").write_text("start\n")
+                file.write_text(broken)
+                self.fake("cline", gemma_usage(100) + DONE)
+                result = self.run_task()
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_stopping_a_session_also_stops_what_it_started(self):
+        # Cline is a small wrapper: the real program is its child, and it holds the output open.
+        self.fake("cline", "import subprocess\n" + DONE +
+                  "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+                  "Path('.gemma/child').write_text(str(child.pid))\n" + gemma_usage(25_000) + "child.wait()\n")
+        started = time.monotonic()
+        result = self.run_task()
+
+        self.assertLess(time.monotonic() - started, 15)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.repo / ".gemma/child").read_text()), 0)
+
+    def test_other_files_are_put_back_in_every_repo(self):
+        part = self.repo / "API"
+        part.mkdir()
+        for name in ("a.py", "b.py"):
+            (part / name).write_text("start\n")
+        for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
+            subprocess.run(["git", *command], cwd=part, check=True)
+        self.fake("cline", "Path('API/a.py').write_text('done')\nPath('API/b.py').write_text('broken')\n" + gemma_usage(100))
+        result = self.run_task(task=TASK.replace("a.py", "API/a.py"))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(("done", "start\n"), ((part / "a.py").read_text(), (part / "b.py").read_text()))
+
     def claims(self):
         file = self.repo / ".gemma/claims.json"
         return json.loads(file.read_text()) if file.exists() else {}
@@ -180,6 +235,84 @@ class RunTests(ToolTests):
 
         self.assertEqual("theirs", (self.repo / "c.py").read_text())
         self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+
+    def test_work_another_agent_finished_during_the_run_is_not_undone(self):
+        tools = str(Path(__file__).resolve().parent)
+        self.fake("cline", f"import sys\nsys.path.insert(0, {tools!r})\nimport claims\n"
+                           "claims.take('antigravity:other', ['c.py', 'new.py'])\n"
+                           "for f in ('c.py', 'new.py'): Path(f).write_text('theirs')\n"
+                           "claims.release('antigravity:other')\nPath('b.py').write_text('stray')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertEqual(("theirs", "theirs"), ((self.repo / "c.py").read_text(), (self.repo / "new.py").read_text()))
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+
+    def test_work_finished_before_the_run_does_not_protect_a_stray(self):
+        file = self.repo / ".gemma/released.json"
+        file.parent.mkdir(exist_ok=True)
+        file.write_text(json.dumps({"c.py": {"owner": "antigravity:other", "at": time.time() - 60}}))
+        before = (self.repo / "c.py").read_text()
+        self.fake("cline", "Path('c.py').write_text('stray')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertEqual(before, (self.repo / "c.py").read_text())
+
+    def role(self, name, head="", body="You test."):
+        file = self.repo / f".agents/roles/{name}.md"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(f"---\nname: {name}\ndescription: x\nmodel: sonnet\n{head}---\n{body}\n")
+
+    def test_a_role_leads_the_prompt_and_is_logged(self):
+        self.role("tester", body="You are the tester.\n\n- Break it.")
+        self.fake("cline", "Path('.gemma/prompt.txt').write_text(' '.join(sys.argv[1:]))\nPath('a.py').write_text('done')\n" + gemma_usage(100) + DONE)
+        result = self.run_task(task=TASK.replace("edit:", "role: tester\nedit:", 1))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        prompt = (self.repo / ".gemma/prompt.txt").read_text()
+        self.assertIn("You are the tester.\n\n- Break it.\n", prompt)
+        self.assertNotIn("description: x", prompt)
+        self.assertEqual("tester", self.ledger()[0]["role"])
+
+    def test_a_role_can_set_the_level_and_the_task_can_override_it(self):
+        self.role("implementer", head="level: 2\n")
+        task = TASK.replace("edit:", "role: implementer\nedit:", 1)
+
+        self.assertIn("level 2, set by the role implementer", self.run_task("--check-only", task=task).stdout)
+        self.assertIn("level 1, set in the task", self.run_task("--check-only", task=task.replace("edit:", "level: 1\nedit:", 1)).stdout)
+
+    def test_an_unknown_role_and_one_that_only_reads_do_not_start(self):
+        self.role("tester")
+        self.role("reviewer", head="tools: Read, Grep, Glob, Bash\n")
+
+        unknown = self.run_task("--check-only", task=TASK.replace("edit:", "role: painter\nedit:", 1))
+        self.assertIn("There is no role painter. Known: reviewer, tester", unknown.stderr)
+        self.assertNotEqual(0, unknown.returncode)
+        reads = self.run_task("--check-only", task=TASK.replace("edit:", "role: reviewer\nedit:", 1))
+        self.assertIn("reviewer may not edit files", reads.stderr)
+
+    def test_the_report_compares_tools_with_and_without_a_cache(self):
+        self.write_runs(2, True)
+        file = self.repo / ".usage/runs.jsonl"
+        first, second = [json.loads(line) for line in file.read_text().splitlines()]
+        first.update(tokens_cached=390, seconds=4)
+        second.update(passed=None, stopped="check was wrong", tokens_in=5000, seconds=1)
+        file.write_text("".join(json.dumps(line) + "\n" for line in (first, second)))
+
+        out = self.run_tool("usage.py", "report").stdout
+        self.assertIn("| Tokens per passed task | With cached | In | Cached | Out | Out per second |", out)
+        self.assertIn("| gemma | m | 2 | 100% | 110 | 500 | 5,100 | 390 | 20 | 4.0 |", out)
+
+    def test_the_report_shows_who_is_good_at_what(self):
+        self.write_runs(2, True)
+        file = self.repo / ".usage/runs.jsonl"
+        lines = [json.loads(line) for line in file.read_text().splitlines()]
+        lines[0]["role"] = "tester"
+        file.write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+        out = self.run_tool("usage.py", "report").stdout
+        self.assertIn("## Roles", out)
+        self.assertIn("| tester | gemma | 1 | 100% | 110 | 5s |", out)
+        self.assertIn("| none | gemma | 1 | 100% | 110 | 5s |", out)
 
     def test_routing_by_size(self):
         self.assertIn("level 1", self.run_task("--check-only").stdout)

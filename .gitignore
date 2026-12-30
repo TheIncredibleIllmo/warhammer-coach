@@ -33,3 +33,9 @@ playwright-report/
 
 # Token ledger
 .usage/
+
+# The four other repos, cloned here by tools/setup.sh
+/API/
+/UI/
+/e2e/
+/extractor/

@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIVATE = (".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
+PRIVATE = ("army-notes.json", "notes/army-notes.es.json", ".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
            "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG")
 PUBLIC = (".env.example", "appsettings.Development.json", "README.md", "src/environment.ts")
 
@@ -20,7 +20,7 @@ class HookTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.repo = Path(folder.name).resolve()
-        for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/trim.py"):
+        for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/repos.py", "tools/trim.py"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_"))}
@@ -63,6 +63,18 @@ class CommitTests(HookTests):
         for name in PUBLIC:
             with self.subTest(name):
                 self.assertEqual(0, self.commit_check(name).returncode)
+
+    def test_a_repo_inside_this_one_is_guarded_too(self):
+        part = self.repo / "API"
+        self.write("API/data/rules.txt")
+        self.write("API/army-notes.es.json")
+        for command in (["init", "-q"], ["add", "-f", "data/rules.txt", "army-notes.es.json"]):
+            subprocess.run(["git", *command], cwd=part, check=True)
+        result = subprocess.run([sys.executable, self.repo / ".agents/hooks/agent_hook.py", "git", "commit"], cwd=part,
+                                capture_output=True, text=True, env=self.env)
+
+        self.assertIn("API/data/rules.txt", result.stderr)
+        self.assertIn("API/army-notes.es.json", result.stderr)
 
     def test_a_file_another_agent_is_changing_is_refused(self):
         self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}))
@@ -178,10 +190,11 @@ class CollisionTests(HookTests):
     def test_shell_commands_that_change_a_claimed_file_are_refused(self):
         self.edit("one", "docs/a.md")
         for command in ("sed -i '' s/a/b/ docs/a.md", "cd docs && echo x > a.md", "rm ./docs/a.md", f"cp b.md {self.repo}/docs/a.md",
+                        "python3 tools/rewrite.py docs/a.md", "python3 -m black docs/a.md", "python3 -c 'x' docs/a.md", "node fix.mjs docs/a.md", "node --test docs/a.md", "bash fix.sh docs/a.md",
                         "git stash", "git checkout main", "git checkout -- docs/b.md", "git pull"):
             with self.subTest(command):
                 self.assertIn("docs/a.md is being changed", self.shell("two", command))
-        for command in ("cat docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
+        for command in ("cat docs/a.md", "python3 -m unittest docs/a.md", "cat fix.sh docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
             with self.subTest(command):
                 self.assertEqual("", self.shell("two", command))
 
@@ -193,6 +206,20 @@ class CollisionTests(HookTests):
         self.assertEqual("", self.ask({**event, "tool_input": {"file_path": "src/a.ts"}}, env=task))
         self.assertIn("Outside this task", self.ask({**event, "tool_input": {"file_path": "docs/a.md"}}, env=task))
         self.assertIn("src is being changed by task:t:1", self.ask({**event, "tool_input": {"file_path": "src/b.ts"}}))
+
+    def test_a_path_is_read_from_the_folder_the_agent_works_in(self):
+        inside = {"tool_name": "Edit", "tool_input": {"file_path": "src/a.cs"}, "cwd": str(self.repo / "API")}
+        self.write("API/src/a.cs")
+
+        self.assertEqual("", self.ask({**inside, "session_id": "one"}))
+        self.assertIn("API/src/a.cs is being changed by claude:one", self.edit("two", "API/src/a.cs"))
+        self.assertEqual("", self.edit("two", "src/a.cs"))
+
+    def test_a_path_from_a_folder_elsewhere_is_read_from_the_shared_root(self):
+        event = {"tool_name": "Edit", "tool_input": {"file_path": "a.md"}, "cwd": "/elsewhere"}
+
+        self.assertEqual("", self.ask({**event, "session_id": "one"}))
+        self.assertIn("a.md is being changed by claude:one", self.edit("two", "a.md"))
 
     def test_files_outside_the_repository_are_not_claimed(self):
         event = {"tool_name": "Write", "tool_input": {"file_path": "/elsewhere/a.md"}}

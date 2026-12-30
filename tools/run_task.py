@@ -5,6 +5,7 @@
 
 Level 1: gemma4:12b through Cline, one file.   Level 2: Antigravity or Claude Sonnet, a slice from a spec.
 Level 3: Claude Opus, design and hard bugs.    A task moves up one level only after its checks fail.
+A task header may name a `role` from .agents/roles/<name>.md; it leads the prompt and can set the level.
 Every run is logged by usage.py. See docs/token-control.md.
 """
 import argparse
@@ -22,11 +23,13 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import claims
+import repos
 import usage
 from trim import failures_only
 
 ROOT = usage.ROOT
 WORK = ROOT / ".gemma"
+ROLES = ROOT / ".agents" / "roles"
 
 # Gemma's window is 32K. These limits keep it from ever filling up.
 MAX_TASK_TOKENS = 10_000
@@ -45,7 +48,7 @@ class Runner:
     budget: int = 0           # stop the level at this many fresh tokens (in + out)
 
 
-GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=3, seconds=300, window=ROTATE_AT)
+GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=3, seconds=600, window=ROTATE_AT)
 ANTIGRAVITY = Runner("antigravity", 2, os.environ.get("COACH_AGY_MODEL", ""), sessions=2, seconds=900, budget=300_000)
 SONNET = Runner("claude", 2, "sonnet", sessions=2, seconds=900, budget=300_000)
 OPUS = Runner("claude", 3, "opus", sessions=2, seconds=1200, budget=400_000)
@@ -59,6 +62,9 @@ class Task:
     verify: str
     text: str
     level: int | None = None
+    role: str | None = None
+    role_text: str = ""
+    role_level: int | None = None
 
 
 @dataclass
@@ -77,12 +83,32 @@ class Session:
 
 # --- tasks and routing --------------------------------------------------------
 
-def load(path):
+def read_header(path):
     _, head, text = path.read_text().split("---\n", 2)
     fields = {k.strip(): v.strip() for k, v in (line.split(":", 1) for line in head.splitlines() if line.strip())}
+    return fields, text.strip()
+
+
+def load_role(name):
+    file = ROLES / f"{name}.md"
+    if not file.is_file():
+        known = ", ".join(sorted(p.stem for p in ROLES.glob("*.md"))) or "none"
+        sys.exit(f"There is no role {name}. Known: {known}")
+    fields, text = read_header(file)
+    if "tools" in fields:
+        tools = {t.strip() for t in fields["tools"].split(",") if t.strip()}
+        if not tools & {"Edit", "Write"}:
+            sys.exit(f"{name} may not edit files")
+    return text, int(fields["level"]) if "level" in fields else None
+
+
+def load(path):
+    fields, text = read_header(path)
     names = lambda key: [f.strip() for f in fields.get(key, "").split(",") if f.strip()]
     level = int(fields["level"]) if "level" in fields else None
-    return Task(path.stem, names("edit"), names("read"), fields["verify"], text.strip(), level)
+    role = fields.get("role") or None
+    role_text, role_level = load_role(role) if role else ("", None)
+    return Task(path.stem, names("edit"), names("read"), fields["verify"], text, level, role, role_text, role_level)
 
 
 def content(name):
@@ -92,7 +118,7 @@ def content(name):
 
 def estimate(task):
     """A cautious size check before a run. It is only used to refuse big tasks, never logged."""
-    return int(len(task.text + "".join(content(f) for f in task.edit + task.read)) / 3.5)
+    return int(len(task.role_text + task.text + "".join(content(f) for f in task.edit + task.read)) / 3.5)
 
 
 def too_big_for_gemma(task):
@@ -122,6 +148,8 @@ def route(task, records):
     """Return (starting level, why)."""
     if task.level:
         return task.level, "set in the task"
+    if task.role_level:
+        return task.role_level, f"set by the role {task.role}"
     if too_big_for_gemma(task):
         return 2, too_big_for_gemma(task)
     recent = usage.judged(usage.scripted_runs(records, "gemma"))[-20:]
@@ -145,25 +173,20 @@ def claim(task):
     os.environ["COACH_OWNER"] = owner_of(task)  # the hooks of the tools we start read this
 
 
-def git(*args):
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
-
-
 def changed_files():
     """Every file that differs from HEAD, with its content (None when deleted)."""
-    names = [line[3:].split(" -> ")[-1].strip('"') for line in git("status", "--porcelain", "-uall").splitlines()]
-    return {n: (ROOT / n).read_bytes() if (ROOT / n).is_file() else None for n in names}
+    return {n: (ROOT / n).read_bytes() if (ROOT / n).is_file() else None for n in repos.changed()}
 
 
 def allowed(name, task):
     return any(name == e or name.startswith(e.rstrip("/") + "/") for e in task.edit)
 
 
-def undo_strays(before, task):
+def undo_strays(before, task, since):
     """Put back every file the model touched outside its task. Copies go to .gemma/strays."""
     after = changed_files()
     clean = b"\0clean"
-    others = claims.held(owner_of(task), others=True)  # another agent's work is not ours to undo
+    others = claims.protected(owner_of(task), since)  # another agent's work is not ours to undo
     strays = [n for n in {**before, **after} if not allowed(n, task) and before.get(n, clean) != after.get(n, clean)
               and not any(claims.overlap(n, o) for o in others)]
     for name in strays:
@@ -173,8 +196,10 @@ def undo_strays(before, task):
             kept.parent.mkdir(parents=True, exist_ok=True)
             kept.write_bytes(after[name])
         original = before.get(name)
-        if name not in before and git("ls-files", "--", name):
-            original = subprocess.run(["git", "show", f"HEAD:{name}"], cwd=ROOT, capture_output=True).stdout
+        if name not in before or after.get(name) is None:
+            repos.unstage(name)  # `git mv` and `git rm` stage what they do
+        if name not in before:
+            original = repos.committed(name) if repos.in_last_commit(name) else None
         if original is None:
             file.unlink(missing_ok=True)
         else:
@@ -235,17 +260,30 @@ def settle(session, runner):
             session.calls = dict(totals)
 
 
+def stop_group(pid, sig):
+    """Cline is a wrapper: stopping only the program we started would leave the real one running."""
+    try:
+        os.killpg(pid, sig)
+    except ProcessLookupError:
+        pass
+
+
 def run_session(runner, prompt, limits):
     """Run once. `limits` is (seconds, fresh tokens) left; either can end the session early."""
     seconds, budget = limits
     session = Session()
     process = subprocess.Popen(command_for(runner, prompt), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                               stdin=subprocess.DEVNULL, text=True,
+                               stdin=subprocess.DEVNULL, text=True, start_new_session=True,
                                env={**os.environ, "CLINE_TRUST_WORKSPACE": "1", "COACH_SCRIPTED": "1"})
 
     def end(reason):
+        if session.ended != "finished":
+            return
         session.ended = reason
-        process.terminate()
+        stop_group(process.pid, signal.SIGTERM)
+        killer = threading.Timer(5, stop_group, [process.pid, signal.SIGKILL])
+        killer.daemon = True
+        killer.start()
 
     timer = threading.Timer(seconds, end, ["time budget"])
     timer.start()
@@ -278,16 +316,16 @@ def build_prompt(task, runner, handoff):
     if runner.level == 1:
         scope += f"Read only that file and: {files}. Do not run builds or tests; that is done for you.\nStop as soon as the file is saved."
     else:
-        listing = "\n".join(git("ls-files", "--", *task.edit).splitlines()[:150])
+        listing = "\n".join(repos.tracked(task.edit)[:150])
         scope += (f"Start with: {files}. Read the matching project skill first and nothing you do not need. Do not search the web. "
                   "The checks run after you finish, so do not run the test suite. Use your file tools instead of shell commands. "
                   f"Finish with one sentence.\n\nFiles that exist now:\n{listing}")
-    return "\n".join(filter(None, [task.text, scope, handoff]))
+    return "\n".join(filter(None, [task.role_text, task.text, scope, handoff]))
 
 
 def write_handoff(task, session, failure):
     """All the next session needs to know. Short on purpose."""
-    diff = git("diff", "HEAD", "--", *task.edit) or "\n".join(content(f) for f in task.edit)
+    diff = repos.diff(task.edit) or "\n".join(content(f) for f in task.edit)
     return "\n".join(filter(None, [
         f"\nA previous session worked on this and stopped: {session.ended}. Its changes are already saved.",
         f"What it did so far:\n{diff[:4000]}" if diff.strip() else "",
@@ -318,10 +356,11 @@ def run_level(runner, task, handoff):
     while failure and len(sessions) < runner.sessions:
         used = sum(s.fresh() for s in sessions)
         left = runner.seconds if runner.level == 1 else runner.seconds - (time.monotonic() - started)
+        since = time.time()
         before = changed_files()
         session = run_session(runner, build_prompt(task, runner, handoff), (left, runner.budget and runner.budget - used))
         sessions.append(session)
-        strays = undo_strays(before, task)
+        strays = undo_strays(before, task, since)
         try:
             failure = "Interrupted." if session.ended == "interrupted" else check(task, original)
         except (KeyboardInterrupt, SystemExit):
@@ -345,7 +384,7 @@ def run_level(runner, task, handoff):
     else:
         stopped = "checks failed"
     return {"id": uuid.uuid4().hex, "at": usage.now(), "kind": "scripted", "tool": runner.tool,
-            "model": sessions[-1].model or "unknown", "task": task.name, "level": runner.level,
+            "model": sessions[-1].model or "unknown", "task": task.name, "role": task.role, "level": runner.level,
             **{k: totals[k] for k in ("tokens_in", "tokens_cached", "tokens_out")},
             "seconds": round(time.monotonic() - started), "sessions": len(sessions),
             "session_ids": [s.id for s in sessions if s.id],

@@ -21,7 +21,8 @@ The player has never held the dice. Take them by the hand, on every screen.
 4. **Never ask for a guess.** The player can work out every answer from what is on the screen.
 5. **One roll at a time:** hit, then wound, then save, then damage. Say who rolls and why.
 6. **Use the player's own army.** Without army files, the app uses an invented practice army.
-7. **Rules first.** Nothing is taught before it is in [`rules-check.md`](rules-check.md).
+7. **Two languages, one lesson.** English and Spanish have the same steps, answers and dice.
+8. **Rules first.** Nothing is taught before it is in [`rules-check.md`](rules-check.md).
 
 ## Lessons, in learning order
 Meet your unit, before the battle, how a turn works, command, movement, shooting, charge, fight, objectives, first stratagems, your army, your first turn. "Your army" only appears when the player has army notes.
@@ -57,6 +58,7 @@ Read from `~/Downloads/40k-core-rules-text/<faction>/` each time, never stored i
 | :--- | :--- |
 | `army-lists/*.txt` | The list, exported from the official app |
 | `datasheets/*.txt` | One unit each |
+| `army-notes.es.json` | Optional. The same notes in Spanish. Without it, Spanish shows the English ones |
 | `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`) and `stratagems` (same fields as `Stratagem.cs`), in our own words |
 
 A weapon that the attack lesson cannot show correctly yet stays out of the picker, with the reason.

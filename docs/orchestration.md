@@ -1,12 +1,27 @@
 # Who does what
 
-Claude Code leads: it plans, reviews and commits. The owner is asked only for the items at the end of this page.
+Claude Code leads: it plans, hands out, reviews and commits. It does not build what Gemma or Antigravity can build (the owner's rule, 2026-12-30). The owner is asked only for the items at the end of this page.
 
-| Agent | Give it | Keep away from |
+| Agent | Give it | Keep away from | Measured, 2026-12-30 |
+| :--- | :--- | :--- | :--- |
+| Claude Code | Specs, schema, hard queries, changes across repos, review, commits | Boilerplate others can do | |
+| Antigravity, or Claude Sonnet | Heavy work from a written spec: a slice, a feature, a bug fix | Changing the design | Fastest: under a minute for each judged task. Uses quota |
+| Cline + `gemma4:12b` | The easiest: one file with an exact recipe | Anything that needs two files or a decision | Slower, 1 to 4 minutes on a free Mac. Costs nothing |
+
+Live numbers: `tools/usage.py report`. There are too few runs yet to rank them.
+
+## Roles
+A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in two places: a task names one with `role:`, and Claude Code reads the same files as subagents (`.claude/agents`).
+
+| Role | Job | Usually done by |
 | :--- | :--- | :--- |
-| Claude Code | Specs, schema, hard queries, new screens, review, commits | Boilerplate others can do |
-| Antigravity, or Claude Sonnet | One complete API slice or UI feature from a written spec | Changing the design |
-| Cline + `gemma4:12b` | One file: a story, a validator test, a text | Anything that needs two files or a decision |
+| `implementer` | Build from a spec, more than one file | Antigravity |
+| `tester` | Tests that fail when the code breaks | Gemma for one file, Antigravity for more |
+| `documenter` | Keep docs true and short | Gemma |
+| `translator` | English and Spanish texts | Gemma or Antigravity |
+| `reviewer` | Find faults, change nothing | Claude Code only |
+
+A new role needs a job that comes back often and that no role covers.
 
 `tools/run_task.py` picks the agent, sets its budget and logs the tokens. See [token-control.md](token-control.md).
 
@@ -24,9 +39,12 @@ flowchart TB
   gemma --> review
   claude --> review
   review -->|findings| fix[Author fixes] --> review
-  review -->|clean| commit[Local commit, hooks check again]
+  review -->|clean| commit[Local commit in that repo, hooks check again]
   commit --> push{{Owner approves the push}}
+  push --> pr[Pull request, auto-merge on] --> gate[Pipeline, Copilot, conversations] --> main[main]
 ```
+
+The gate is drawn in [architecture.md](architecture.md). Claude Code answers Copilot: it fixes high and medium findings, replies to each one, and only then resolves the conversation.
 
 ## Two agents at once
 Agents may share the folder, but never a file. `tools/claims.py` keeps track and the hooks enforce it.
@@ -55,7 +73,7 @@ flowchart TB
 
 `tools/claims.py` lists who is changing what. For large parallel work still give each agent its own `git worktree`: claims stop two agents from overwriting a file, not from making changes that do not fit together. The build and tests at each commit catch those.
 
-Limits: a script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Cline ends its run when a step is refused; `run_task.py` then starts a new session.
+Limits: any script that is started with the name of a claimed file is refused, even if it only reads it. A script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Cline ends its run when a step is refused; `run_task.py` then starts a new session.
 
 Tried for real on 2026-12-30: with a file held by Claude Code, Antigravity and Cline were each asked to change it. Both were refused and the file stayed as it was.
 
@@ -86,4 +104,4 @@ These are guard rails, not security. Antigravity ignores a hook that crashes. Cl
 ## What needs the owner
 - Pushing, because the repo is public.
 - Checking rule values that the local files do not cover.
-- Accounts, keys, spending or a system password.
+- Giving an app access to a repo, accounts, keys, spending or a system password.

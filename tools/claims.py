@@ -19,11 +19,13 @@ from pathlib import Path
 
 ROOT = Path(os.environ.get("COACH_ROOT") or Path(__file__).resolve().parents[1])
 STORE = ROOT / ".gemma/claims.json"
+RELEASED = ROOT / ".gemma/released.json"
 STALE = 30 * 60  # seconds without a sign of life: the agent crashed or was closed
+KEEP_RELEASED = 60 * 60  # seconds to remember released files
 
 # Shell commands that can change a file they name, and git commands that can change any file.
 WRITES = re.compile(r"(?<![=\-\d&])>(?!&|\s*/dev/null)|\b(?:sed\s+-\w*i|tee|mv|cp|rm|truncate|patch|git\s+(?:apply|rm|mv))\b"
-                    r"|\b(?:python3?|node)\s+(?:-\s|-c|-e|<<)")
+                    r"|(?<!\.)\b(?:python3?|node|ruby|perl|bash|sh)\s+(?!-m\s+(?:unittest|pytest)\b)\S")
 SWEEPS = re.compile(r"\bgit(?:\s+-C\s+\S+)?\s+(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
 
 
@@ -127,19 +129,52 @@ def settle(owner, names=()):
                 claim["sum"] = checksum(name)
 
 
+def load_released():
+    """Recently released files, forgetting entries older than one hour."""
+    try:
+        released = json.loads(RELEASED.read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(released, dict):
+        return {}
+    now = time.time()
+    return {name: r for name, r in released.items()
+            if isinstance(r, dict) and isinstance(r.get("owner"), str)
+            and isinstance(r.get("at"), (int, float)) and not isinstance(r.get("at"), bool)
+            and now - r["at"] < KEEP_RELEASED}
+
+
+def save_released(released):
+    fresh = RELEASED.with_suffix(".new")
+    fresh.write_text(json.dumps(released, indent=1))
+    fresh.replace(RELEASED)
+
+
 def release(owner="", names=()):
     """Drop an owner's claims, only those on `names` when given. Without an owner: anybody's."""
     names = inside(names)
     with opened() as claims:
+        released = load_released()
+        now = time.time()
         for name in list(claims):
             if owner in ("", claims[name]["owner"]) and (not names or any(overlap(name, n) for n in names)):
+                released[name] = {"owner": claims[name]["owner"], "at": now}
                 del claims[name]
+        save_released(released)
 
 
 def held(owner, others=False):
     """The names this owner has claimed, or with `others` the ones everybody else has."""
     with opened() as claims:
         return [n for n, c in claims.items() if (c["owner"] != owner) == others]
+
+
+def protected(owner, since=0):
+    """The names other owners hold now or have released since `since`."""
+    with opened() as claims:
+        active = {n for n, c in claims.items() if c["owner"] != owner}
+        recent = {n for n, r in load_released().items() if r["owner"] != owner and r["at"] >= since}
+        return sorted(active | recent)
 
 
 def main():
