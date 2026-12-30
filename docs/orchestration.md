@@ -44,6 +44,9 @@ flowchart LR
 
 `tools/run_tasks.py` runs different repos side by side and one repo in order, because two agents would break each other's build. A task spanning repos joins their lanes. When a task fails, later tasks in its lane do not start. Locks in `run_task.py` also hold when tasks are started separately.
 
+## Fresh sessions
+Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. The next session reads it first. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
+
 ## Roles
 A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in three places: a task names one with `role:`, and Claude Code and Copilot read the same files as subagents (`.claude/agents`).
 

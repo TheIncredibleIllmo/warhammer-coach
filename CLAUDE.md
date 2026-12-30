@@ -18,4 +18,9 @@ Coordinate and review. Antigravity and Copilot build, Gemma gets the easiest tas
 - Do a handed-out kind of task yourself only when its tries are used up, or when it is a few lines.
 - In the final report, say who did what.
 
+## One session per feature
+- Start: read `CONTINUE.md` if it exists, and check it against `git log` and `tools/branches.py check`.
+- End of a feature: write `CONTINUE.md` anew, at most 50 lines: goal, state, what is blocked, next steps. No private data, no game text. It stays on this computer.
+- Hard stop: after the second summary of a session, finish the running task, write `CONTINUE.md` and ask the owner to start a new session. Start no new feature.
+
 See `docs/orchestration.md` and `docs/automation.md`.
