@@ -169,8 +169,9 @@ def undo_strays(before, task):
             kept.parent.mkdir(parents=True, exist_ok=True)
             kept.write_bytes(after[name])
         original = before.get(name)
-        if name not in before and repos.tracked([name]):
-            original = repos.committed(name)
+        if name not in before:
+            repos.unstage(name)  # `git mv` and `git rm` stage what they do
+            original = repos.committed(name) if repos.in_last_commit(name) else None
         if original is None:
             file.unlink(missing_ok=True)
         else:

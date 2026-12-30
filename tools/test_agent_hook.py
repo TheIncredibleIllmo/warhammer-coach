@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PRIVATE = (".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
+PRIVATE = ("army-notes.json", "notes/army-notes.es.json", ".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
            "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG")
 PUBLIC = (".env.example", "appsettings.Development.json", "README.md", "src/environment.ts")
 
@@ -67,12 +67,14 @@ class CommitTests(HookTests):
     def test_a_repo_inside_this_one_is_guarded_too(self):
         part = self.repo / "API"
         self.write("API/data/rules.txt")
-        for command in (["init", "-q"], ["add", "-f", "data/rules.txt"]):
+        self.write("API/army-notes.es.json")
+        for command in (["init", "-q"], ["add", "-f", "data/rules.txt", "army-notes.es.json"]):
             subprocess.run(["git", *command], cwd=part, check=True)
         result = subprocess.run([sys.executable, self.repo / ".agents/hooks/agent_hook.py", "git", "commit"], cwd=part,
                                 capture_output=True, text=True, env=self.env)
 
         self.assertIn("API/data/rules.txt", result.stderr)
+        self.assertIn("API/army-notes.es.json", result.stderr)
 
     def test_a_file_another_agent_is_changing_is_refused(self):
         self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}))
@@ -188,7 +190,7 @@ class CollisionTests(HookTests):
     def test_shell_commands_that_change_a_claimed_file_are_refused(self):
         self.edit("one", "docs/a.md")
         for command in ("sed -i '' s/a/b/ docs/a.md", "cd docs && echo x > a.md", "rm ./docs/a.md", f"cp b.md {self.repo}/docs/a.md",
-                        "python3 tools/rewrite.py docs/a.md", "python3 -c 'x' docs/a.md", "node fix.mjs docs/a.md", "bash fix.sh docs/a.md",
+                        "python3 tools/rewrite.py docs/a.md", "python3 -m black docs/a.md", "python3 -c 'x' docs/a.md", "node fix.mjs docs/a.md", "bash fix.sh docs/a.md",
                         "git stash", "git checkout main", "git checkout -- docs/b.md", "git pull"):
             with self.subTest(command):
                 self.assertIn("docs/a.md is being changed", self.shell("two", command))

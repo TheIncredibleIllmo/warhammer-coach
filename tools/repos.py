@@ -29,9 +29,9 @@ def full(folder, name):
 
 
 def changed():
-    """Every file that differs from the last commit of its repo."""
-    return [full(f, line[3:].split(" -> ")[-1].strip('"'))
-            for f in folders() for line in git(f, "status", "--porcelain", "-uall").splitlines()]
+    """Every file that differs from the last commit of its repo. A renamed file counts twice: gone, and new."""
+    return [full(f, line[3:].strip('"'))
+            for f in folders() for line in git(f, "status", "--porcelain", "-uall", "--no-renames").splitlines()]
 
 
 def _by_repo(names):
@@ -44,6 +44,16 @@ def _by_repo(names):
 
 def tracked(names):
     return [full(f, line) for f, own in _by_repo(names) for line in git(f, "ls-files", "--", *own).splitlines()]
+
+
+def unstage(name):
+    folder, rest = home(name)
+    git(folder, "reset", "-q", "--", rest)
+
+
+def in_last_commit(name):
+    folder, rest = home(name)
+    return bool(git(folder, "ls-tree", "--name-only", "HEAD", "--", rest))
 
 
 def diff(names):

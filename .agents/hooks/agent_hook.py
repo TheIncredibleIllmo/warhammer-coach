@@ -31,7 +31,7 @@ COMMIT = GIT + r"commit\b"
 SECRET = re.compile(r"(?:^|[/\s])(?:\.env(?!\.example)(?:\.\w+)*|appsettings\.(?:\w+\.)*\w*Local\.json)(?=$|\s)", re.IGNORECASE)
 GENERATED = re.compile(r"Migrations/.*(?:\.Designer|ModelSnapshot)\.cs$")
 READS = re.compile(r"read|view|list|search|fetch|grep|glob", re.IGNORECASE)
-DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic)$", re.IGNORECASE)
+DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic)$|(?:^|/)army-notes[^/]*\.json$", re.IGNORECASE)
 
 
 def tool_input(agent, event):

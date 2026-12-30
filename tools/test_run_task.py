@@ -140,6 +140,14 @@ class RunTests(ToolTests):
         self.assertFalse((self.repo / "new.py").exists())
         self.assertEqual("broken", (self.repo / ".gemma/strays/new.py").read_text())
 
+    def test_a_renamed_file_gets_its_old_name_back(self):
+        self.fake("cline", "import subprocess\nsubprocess.run(['git', 'mv', 'b.py', 'moved.py'])\n" + gemma_usage(100) + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+        self.assertFalse((self.repo / "moved.py").exists())
+
     def test_other_files_are_put_back_in_every_repo(self):
         part = self.repo / "API"
         part.mkdir()
