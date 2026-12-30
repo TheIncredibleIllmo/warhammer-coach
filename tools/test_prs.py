@@ -17,13 +17,27 @@ with open(os.environ["GH_LOG"], "a") as log:
     log.write(folder + " " + " ".join(sys.argv[1:3]) + "\\n")
 data = json.loads(Path(os.environ["GH_DATA"]).read_text())[folder]
 if data.get("error"):
-    print("authentication or network error", file=sys.stderr)
+    print(data.get("error_text", "authentication or network error"), file=sys.stderr)
+    if data.get("error_stdout"):
+        print(data["error_stdout"])
     sys.exit(1)
-if sys.argv[1:3] == ["repo", "view"]:
-    print(json.dumps({"nameWithOwner": "owner/" + data["name"]}))
-else:
-    print("a harmless gh hint", file=sys.stderr)
-    print(json.dumps(data["response"]))
+if data.get("expected_owner") and "owner=" + data["expected_owner"] not in sys.argv:
+    sys.exit(1)
+if "name=" + data["name"] not in sys.argv:
+    sys.exit(1)
+print("a harmless gh hint", file=sys.stderr)
+print(json.dumps(data["response"]))
+"""
+FAKE_GIT = """\
+import json, os, sys
+from pathlib import Path
+folder = Path.cwd().name
+with open(os.environ["GH_LOG"], "a") as log:
+    log.write(folder + " git remote\\n")
+data = json.loads(Path(os.environ["GH_DATA"]).read_text())[folder]
+if sys.argv[1:] != ["remote", "get-url", "origin"]:
+    sys.exit(1)
+print(data.get("origin", "https://github.com/owner/" + data["name"] + ".git"))
 """
 
 
@@ -64,6 +78,9 @@ class PullRequestTests(unittest.TestCase):
         gh = self.bin / "gh"
         gh.write_text(f"#!{sys.executable}\n{FAKE_GH}")
         gh.chmod(0o755)
+        git = self.bin / "git"
+        git.write_text(f"#!{sys.executable}\n{FAKE_GIT}")
+        git.chmod(0o755)
 
     def run_report(self):
         self.data.write_text(json.dumps(self.repos))
@@ -77,6 +94,57 @@ class PullRequestTests(unittest.TestCase):
         calls = self.log.read_text().splitlines()
         self.assertEqual(len([call for call in calls if call.endswith("api graphql")]), 5)
         self.assertEqual(len(calls), 10)
+
+    def test_rate_limit_failure_does_not_expose_gh_output(self):
+        self.repos["API"].update(error=True, error_text="secret: RATE LIMIT exceeded",
+                                 error_stdout="private output")
+        result = self.run_report()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the hourly GitHub limit is used up; wait, do not try again and again", result.stdout)
+        self.assertNotIn("secret", result.stdout + result.stderr)
+        self.assertNotIn("private output", result.stdout + result.stderr)
+        self.assertEqual(len(self.log.read_text().splitlines()), 10)
+
+    def test_rate_limit_in_failed_gh_stdout(self):
+        self.repos["API"].update(error=True, error_stdout="Rate Limit exceeded")
+        result = self.run_report()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the hourly GitHub limit is used up; wait, do not try again and again", result.stdout)
+        self.assertNotIn("Rate Limit exceeded", result.stdout + result.stderr)
+
+    def test_rate_limit_graphql_error_even_with_data(self):
+        self.repos["API"]["response"] = {**response([]), "errors": [
+            {"type": "RATE_LIMIT", "message": "private detail"},
+        ]}
+        result = self.run_report()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the hourly GitHub limit is used up; wait, do not try again and again", result.stdout)
+        self.assertNotIn("private detail", result.stdout + result.stderr)
+
+    def test_rate_limit_graphql_error_message(self):
+        self.repos["API"]["response"] = {"errors": [{"message": "secret RATE LIMIT exceeded"}]}
+        result = self.run_report()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("the hourly GitHub limit is used up; wait, do not try again and again", result.stdout)
+        self.assertNotIn("secret", result.stdout + result.stderr)
+
+    def test_github_remote_formats_supply_owner_and_name(self):
+        for origin in ("https://github.com/example/project.git", "https://github.com/example/project",
+                       "git@github.com:example/project.git", "git@github.com:example/project"):
+            with self.subTest(origin=origin):
+                self.repos["API"].update(origin=origin, name="project", expected_owner="example",
+                                         response=response([pull()]))
+                result = self.run_report()
+                self.assertEqual(result.returncode, 0)
+                self.assertIn("project #4", result.stdout)
+
+    def test_non_github_origin_is_reported_without_calling_gh(self):
+        self.repos["API"]["origin"] = "https://example.com/private/project.git"
+        result = self.run_report()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("API: origin is not a GitHub repo.", result.stdout)
+        self.assertNotIn("private", result.stdout + result.stderr)
+        self.assertNotIn("API api graphql", self.log.read_text())
 
     def test_running_and_passed_checks_with_unresolved_conversation(self):
         pr = pull()
