@@ -10,6 +10,10 @@ import time
 import unittest
 from pathlib import Path
 
+# Inside a commit hook git names the real repository in GIT_DIR. A test that runs git would change that one.
+for name in [n for n in os.environ if n.startswith("GIT_")]:
+    del os.environ[name]
+
 TOOLS = Path(__file__).resolve().parent
 TASK = "---\nedit: a.py\nread: b.py\nverify: grep -q done a.py\n---\nFinish a.py SECRET-PROMPT\n"
 # Each stand-in counts its own runs, so it can behave differently in a later session.

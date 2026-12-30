@@ -9,6 +9,10 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+# Inside a commit hook git names the real repository in GIT_DIR. A test that runs git would change that one.
+for name in [n for n in os.environ if n.startswith("GIT_")]:
+    del os.environ[name]
+
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ("army-notes.json", "notes/army-notes.es.json", ".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
            "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG")
@@ -75,6 +79,23 @@ class CommitTests(HookTests):
 
         self.assertIn("API/data/rules.txt", result.stderr)
         self.assertIn("API/army-notes.es.json", result.stderr)
+
+    def test_the_checks_of_a_commit_in_a_copy_never_reach_the_real_repo(self):
+        """Once, tests in the hook made commits in the real repository and turned it into a bare one."""
+        self.write("tools/test_inner.py", "import os, subprocess, unittest\nclass Inner(unittest.TestCase):\n    def test_it(self):\n"
+                   "        self.assertEqual([], [n for n in os.environ if n.startswith('GIT_')])\n")
+        self.write(".githooks/pre-commit", f"#!/bin/sh\nexec {sys.executable} \"$PWD/.agents/hooks/agent_hook.py\" git commit\n")
+        (self.repo / ".githooks/pre-commit").chmod(0o755)
+        me = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=.githooks"]
+        copy = self.repo.parent / f"{self.repo.name}-copy"
+        self.addCleanup(shutil.rmtree, copy, ignore_errors=True)
+        for command in (["add", "-A"], [*me[:4], "commit", "-qm", "inner"], ["worktree", "add", "-q", str(copy)]):
+            subprocess.run(["git", *command], cwd=self.repo, check=True)
+        (copy / "tools/new.py").write_text("x = 1\n")
+        subprocess.run(["git", "add", "-A"], cwd=copy, check=True)
+        result = subprocess.run(["git", *me, "commit", "-qm", "new"], cwd=copy, capture_output=True, text=True, env=self.env)
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
     def test_a_file_another_agent_is_changing_is_refused(self):
         self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}))
