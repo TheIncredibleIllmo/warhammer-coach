@@ -27,12 +27,13 @@ def say(name, line):
 def lanes(files):
     """The tasks of each repo, in order. A task that touches two repos joins the lane of both."""
     found = []
-    for file in files:
+    for index, file in enumerate(files):
         touched = {repos.home(e)[0] or "shared" for e in run_task.load(file).edit}
         joined = [lane for lane in found if lane[0] & touched]
         found = [lane for lane in found if lane not in joined]
-        found.append((touched.union(*(lane[0] for lane in joined)), [f for lane in joined for f in lane[1]] + [file]))
-    return [files for _, files in found]
+        merged = sorted([entry for lane in joined for entry in lane[1]] + [(index, file)])
+        found.append((touched.union(*(lane[0] for lane in joined)), merged))
+    return [[file for _, file in lane] for _, lane in found]
 
 
 def free():

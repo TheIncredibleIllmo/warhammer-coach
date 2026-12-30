@@ -16,6 +16,7 @@ query($owner: String!, $name: String!) {
       nodes {
         number headRefName mergeable autoMergeRequest { enabledAt }
         reviewThreads(last: 100) {
+          pageInfo { hasPreviousPage }
           nodes {
             isResolved path line originalLine
             comments(first: 1) { nodes { databaseId body } }
@@ -86,7 +87,10 @@ def render(name, pr):
     results = checks(pr)
     if results:
         lines.append("  " + "   ".join(f"{name}: {status}" for name, status in results))
-    threads = [thread for thread in pr["reviewThreads"]["nodes"] if not thread["isResolved"]]
+    review_threads = pr["reviewThreads"]
+    if review_threads["pageInfo"]["hasPreviousPage"]:
+        raise ValueError("more than 100 review conversations")
+    threads = [thread for thread in review_threads["nodes"] if not thread["isResolved"]]
     waits = [name for name, status in results if status != "passed"]
     if threads:
         waits.append("open conversations")

@@ -37,7 +37,7 @@ def pull():
     return {
         "number": 4, "headRefName": "lesson-place-and-help", "mergeable": "MERGEABLE",
         "autoMergeRequest": {"enabledAt": "2026-01-01"},
-        "reviewThreads": {"nodes": []},
+        "reviewThreads": {"pageInfo": {"hasPreviousPage": False}, "nodes": []},
         "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {
             "pageInfo": {"hasNextPage": False}, "nodes": [],
         }}}}]},
@@ -164,6 +164,15 @@ class PullRequestTests(unittest.TestCase):
         self.assertIn("warhammer-coach-api: GitHub returned incomplete or invalid", result.stdout)
         self.assertIn("warhammer-coach-ui: GitHub returned incomplete or invalid", result.stdout)
         self.assertNotIn("No open pull requests", result.stdout)
+
+    def test_more_than_100_review_conversations_is_reported_as_incomplete(self):
+        pr = pull()
+        pr["reviewThreads"]["pageInfo"]["hasPreviousPage"] = True
+        self.repos["API"]["response"] = response([pr])
+        result = self.run_report()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("warhammer-coach-api: GitHub returned incomplete or invalid", result.stdout)
+        self.assertNotIn("waits for: ready", result.stdout)
 
 
 if __name__ == "__main__":

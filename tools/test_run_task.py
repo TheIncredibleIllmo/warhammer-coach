@@ -317,6 +317,37 @@ class RunTests(ToolTests):
         self.assertEqual(1, result.returncode)
         self.assertIn("one: failed\ntwo: not started, one failed\nui: passed", result.stdout)
 
+    def test_lanes_keep_task_order_when_a_task_joins_two_repos(self):
+        for repo in ("API", "UI"):
+            subprocess.run(["git", "init", "-q", str(self.repo / repo)], check=True)
+        tasks = {
+            "api1": "API/a.py",
+            "api2": "API/b.py",
+            "ui1": "UI/a.py",
+            "ui2": "UI/b.py",
+            "both": "API/c.py, UI/c.py",
+            "shared": "a.py",
+        }
+        paths = {}
+        for name, edit in tasks.items():
+            path = self.top / f"{name}.md"
+            path.write_text(TASK.replace("a.py", edit))
+            paths[name] = path
+        script = (
+            f"import json, sys; from pathlib import Path; sys.path.insert(0, {str(TOOLS)!r}); import run_tasks; "
+            "print(json.dumps([[p.stem for p in lane] for lane in run_tasks.lanes([Path(a) for a in sys.argv[1:]])]))"
+        )
+        cases = (
+            (["api1", "ui1", "api2", "both"], [["api1", "ui1", "api2", "both"]]),
+            (["ui1", "api1", "ui2", "both"], [["ui1", "api1", "ui2", "both"]]),
+            (["api1", "shared", "ui1", "api2", "both"], [["shared"], ["api1", "ui1", "api2", "both"]]),
+        )
+        for order, expected in cases:
+            with self.subTest(order):
+                result = subprocess.run([sys.executable, "-c", script, *(str(paths[name]) for name in order)],
+                                        capture_output=True, text=True, env=self.env, check=True)
+                self.assertEqual(sorted(expected), sorted(json.loads(result.stdout)))
+
     def test_a_change_in_another_repo_is_not_undone(self):
         subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
         self.fake("cline", "Path('UI/new.ts').write_text('theirs')\nPath('b.py').write_text('stray')\n" + gemma_usage(100) + DONE)
