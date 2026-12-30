@@ -36,6 +36,7 @@ Each step is worth it only when the one before has run ten times without help.
 - Two failed plans in a row stop everything until the owner looks.
 - Nobody reviews their own work.
 - The merge gate is never loosened to get something through.
+- Known limit: a pull request brings its own copy of the check that waits for Copilot (`pull-request.yml`). Today only the owner can merge, so that is fine. Before anybody else gets write access, or step 4 starts, move it to `pull_request_target`. GitHub blocks that on public repos until the owner allows it in the Actions policy.
 
 ## Stays with the owner
 - Money, accounts and access.
