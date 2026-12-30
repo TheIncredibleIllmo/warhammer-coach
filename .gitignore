@@ -7,3 +7,12 @@
 *.heic
 .build/
 __pycache__/
+
+# .NET
+bin/
+obj/
+.env
+TestResults/
+
+# Personal agent settings
+.claude/settings.local.json
