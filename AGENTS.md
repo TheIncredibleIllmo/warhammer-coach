@@ -9,6 +9,7 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 - For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ.
 - Answers shown to the player are computed or checked in code, never decided by a language model.
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
+- Every pull request gets auto-merge turned on when it is opened (`gh pr merge <n> --auto --merge`). It merges only when the required checks and reviews pass.
 - Spend few tokens: read only what the task needs, load one skill, and search the web only when the repo has no answer.
 - "Collision" means another agent has that file or changed it. Never work around it: read the file again, take other work, or tell the user.
 - Do only the task asked. If it needs a design decision not covered here, stop and ask.
