@@ -10,6 +10,10 @@ import time
 import unittest
 from pathlib import Path
 
+# Inside a commit hook git names the real repository in GIT_DIR. A test that runs git would change that one.
+for name in [n for n in os.environ if n.startswith("GIT_")]:
+    del os.environ[name]
+
 TOOLS = Path(__file__).resolve().parent
 TASK = "---\nedit: a.py\nread: b.py\nverify: grep -q done a.py\n---\nFinish a.py SECRET-PROMPT\n"
 # Each stand-in counts its own runs, so it can behave differently in a later session.
@@ -155,8 +159,45 @@ class RunTests(ToolTests):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("keep\n", (self.repo / "b.py").read_text())
         self.assertEqual("my unsaved work\n", (self.repo / "c.py").read_text())
-        self.assertFalse((self.repo / "new.py").exists())
-        self.assertEqual("broken", (self.repo / ".gemma/strays/new.py").read_text())
+        self.assertEqual("broken", (self.repo / ".gemma/strays/b.py").read_text())
+
+    def test_a_new_file_is_named_but_never_removed(self):
+        self.fake("cline", "Path('notes.md').write_text('the owner put this here')\n" + DONE)
+        result = self.run_task()
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("the owner put this here", (self.repo / "notes.md").read_text())
+        self.assertIn("left in place: notes.md", result.stdout)
+        self.assertNotIn("undid", result.stdout)
+
+    def test_an_existing_file_committed_during_the_session_is_left_alone(self):
+        (self.repo / "b.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nPath('b.py').write_text('newer work')\n"
+                           "subprocess.run(['git', 'add', 'b.py'], check=True)\n"
+                           "subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'other'], check=True)\n" + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("newer work", (self.repo / "b.py").read_text())
+        self.assertNotIn("undid", result.stdout)
+
+    def test_a_new_file_committed_during_the_session_is_left_alone(self):
+        (self.repo / "new.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nPath('new.py').write_text('newer work')\n"
+                           "subprocess.run(['git', 'add', 'new.py'], check=True)\n"
+                           "subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'other'], check=True)\n" + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("newer work", (self.repo / "new.py").read_text())
+        self.assertNotIn("undid", result.stdout)
+
+    def test_unsaved_work_discarded_without_a_commit_is_put_back(self):
+        (self.repo / "b.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nsubprocess.run(['git', 'checkout', '--', 'b.py'], check=True)\n" + DONE)
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("my unsaved work", (self.repo / "b.py").read_text())
 
     def test_a_renamed_file_gets_its_old_name_back(self):
         self.fake("cline", "import subprocess\nsubprocess.run(['git', 'mv', 'b.py', 'moved.py'])\n" + gemma_usage(100) + DONE)
@@ -242,7 +283,7 @@ class RunTests(ToolTests):
                            "assert os.environ['COACH_OWNER'].startswith('task:task:')\n" + gemma_usage(100) + DONE)
         self.run_task()
 
-        self.assertIn('"a.py"', (self.repo / ".gemma/strays/seen.json").read_text())
+        self.assertIn('"a.py"', (self.repo / "seen.json").read_text())
         self.assertEqual({}, self.claims())
 
     def test_another_agents_work_is_never_undone(self):
@@ -298,7 +339,7 @@ class RunTests(ToolTests):
             waiting = subprocess.Popen([sys.executable, TOOLS / "run_task.py", str(self.top / "task.md")],
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
             self.assertEqual("Free: shared\n", self.run_tool("run_tasks.py").stdout)
-            output = [waiting.stdout.readline() for _ in range(3)]
+            output = [waiting.stdout.readline() for _ in range(4)]
             self.assertIn("Waiting: another task is at work in Gemma.", "".join(output))
         out, err = waiting.communicate(timeout=30)
         self.assertEqual(0, waiting.returncode, out + err)
@@ -378,6 +419,7 @@ class RunTests(ToolTests):
     def test_an_old_usage_file_is_never_counted_again(self):
         self.fake("copilot", DONE + copilot_usage(900))
         self.run_task("--tool", "copilot")
+        (self.repo / "a.py").write_text("start\n")
         self.fake("copilot", "Path('a.py').write_text('done again')\n")  # stopped before it could report
         self.run_task("--tool", "copilot")
 
@@ -403,6 +445,94 @@ class RunTests(ToolTests):
         self.fake("agy", "assert 'COPILOT_CLI' not in os.environ\n" + DONE + agy_usage(100))
         self.assertEqual(0, self.run_task("--tool", "antigravity").returncode)
 
+    def test_copilot_quota_used_up_turns_it_off_and_hands_over_with_all_tries(self):
+        error = {"type": "session.error", "data": {"errorType": "quota", "errorCode": "quota_exceeded",
+                                                   "statusCode": 402, "message": "SECRET-QUOTA-MSG"}}
+        self.fake("copilot", say(error) + "sys.exit(1)\n")
+        self.fake("agy", f"if n < 3:\n    {WRONG}else:\n    {DONE}" + agy_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        copilot, agy = self.ledger()
+        self.assertEqual(("copilot", "quota used up", None, 0, "antigravity"),
+                         (copilot["tool"], copilot["stopped"], copilot["passed"], copilot["tries"], copilot["escalated_to"]))
+        self.assertEqual(("antigravity", 3, True), (agy["tool"], agy["sessions"], agy["passed"]))
+        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("antigravity takes over.", result.stdout)
+        off_file = self.repo / ".gemma/off.json"
+        off_data = json.loads(off_file.read_text())
+        self.assertEqual(["copilot"], list(off_data.keys()))
+        self.assertNotIn("SECRET-QUOTA-MSG", result.stdout + result.stderr + json.dumps(self.ledger()) + off_file.read_text())
+
+    def test_a_tool_that_is_off_is_skipped_even_when_asked_for_and_retried_after_24_hours(self):
+        from datetime import datetime, timedelta, timezone
+        off_file = self.repo / ".gemma/off.json"
+        off_file.parent.mkdir(exist_ok=True)
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
+        off_file.write_text(json.dumps({"copilot": future}))
+        self.fake("agy", DONE + agy_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["antigravity"], [r["tool"] for r in self.ledger()])
+        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("antigravity takes over.", result.stdout)
+
+        past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
+        off_file.write_text(json.dumps({"copilot": past}))
+        (self.repo / "a.py").write_text("start\n")
+        self.fake("copilot", DONE + copilot_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("copilot", self.ledger()[-1]["tool"])
+
+    def test_a_tool_that_is_off_without_another_tool_stops_for_claude_code(self):
+        from datetime import datetime, timedelta, timezone
+        off_file = self.repo / ".gemma/off.json"
+        off_file.parent.mkdir(exist_ok=True)
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
+        off_file.write_text(json.dumps({"copilot": future, "antigravity": future}))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("Claude Code takes over.", result.stdout)
+        self.assertIn("Claude Code takes it over", result.stderr)
+
+    def test_a_broken_off_file_stops_nothing(self):
+        off_file = self.repo / ".gemma/off.json"
+        off_file.parent.mkdir(exist_ok=True)
+        for broken in ("{", "[]", '{"copilot": 123}', '{"copilot": "soon"}', '{"copilot": {}}'):
+            with self.subTest(broken):
+                (self.repo / "a.py").write_text("start\n")
+                off_file.write_text(broken)
+                self.fake("copilot", DONE + copilot_usage(100))
+                result = self.run_task("--tool", "copilot")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_a_session_that_did_not_start_hands_over_with_all_tries(self):
+        self.fake("copilot", "")
+        self.fake("agy", f"if n < 3:\n    {WRONG}else:\n    {DONE}" + agy_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        copilot, agy = self.ledger()
+        self.assertEqual(("copilot", "did not start", None, 0, 1, "antigravity"),
+                         (copilot["tool"], copilot["stopped"], copilot["passed"], copilot["tries"], copilot["sessions"], copilot["escalated_to"]))
+        self.assertEqual(("antigravity", 3, True), (agy["tool"], agy["sessions"], agy["passed"]))
+        self.assertIn("copilot did not start. antigravity takes over.", result.stdout)
+
+    def test_quota_used_up_does_not_count_against_the_tool_in_the_ledger(self):
+        error = {"type": "session.error", "data": {"errorType": "quota", "errorCode": "quota_exceeded", "statusCode": 402}}
+        self.fake("copilot", say(error) + "sys.exit(1)\n")
+        self.fake("agy", DONE + agy_usage(100))
+        self.run_task("--tool", "copilot")
+
+        report = self.run_tool("usage.py", "report").stdout
+        self.assertIn("| copilot |", report)
+        self.assertIn("not judged", report)
+
     def test_level_two_first_tries_the_tool_it_knows_least_about(self):
         self.write_runs(1, True, tool="antigravity", level=2)
         self.fake("copilot", DONE + copilot_usage(900))
@@ -416,6 +546,7 @@ class RunTests(ToolTests):
             for tool in ("copilot", "antigravity"):
                 self.write_runs(10, True, tool=tool, level=2, role=role, tokens_in=100 if tool == cheap else 500)
         for role, tool, body in (("tester", "copilot", copilot_usage(9)), ("implementer", "antigravity", agy_usage(9))):
+            (self.repo / "a.py").write_text("start\n")
             self.fake("copilot" if tool == "copilot" else "agy", f"Path('a.py').write_text('done {role}')\n" + body)
             self.run_task("--level", "2", task=TASK.replace("edit:", f"role: {role}\nedit:", 1))
 
@@ -498,6 +629,174 @@ class RunTests(ToolTests):
         for runs, level in ((9, "level 1"), (10, "level 2, gemma passes only 0%")):
             self.write_runs(runs, passed=False)
             self.assertIn(level, self.run_task("--check-only").stdout)
+
+    def test_a_check_that_passes_before_work_does_not_start(self):
+        (self.repo / "a.py").write_text("done\n")
+        result = self.run_task()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn("Not started. The check passes before any work is done, so it proves nothing.", result.stderr)
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
+
+    def test_a_check_that_cannot_run_does_not_start(self):
+        script = self.repo / "noexec.sh"
+        script.write_text("#!/bin/sh\necho hi\n")
+        script.chmod(0o644)
+        for verify, needle in (
+            ("nonexistent-check-cmd-xyz", "nonexistent-check-cmd-xyz"),
+            ("./noexec.sh", "noexec.sh"),
+            ("if then", "syntax error"),
+        ):
+            with self.subTest(verify):
+                result = self.run_task(task=TASK.replace("grep -q done a.py", verify))
+                self.assertEqual(2, result.returncode)
+                self.assertIn("Not started.", result.stderr)
+                self.assertIn(needle, result.stderr.lower())
+        self.assertEqual([], self.ledger())
+
+    def test_a_failing_first_check_prints_its_first_line_and_starts(self):
+        self.fake("cline", DONE + gemma_usage(100))
+        long_line = "fail-" + "x" * 200
+        verify = f"grep -q done a.py || {{ printf '%s\\nsecond line\\n' {long_line}; exit 1; }}"
+        result = self.run_task(task=TASK.replace("grep -q done a.py", verify))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        prefix = "The check fails now, as it should: "
+        lines = [line for line in result.stdout.splitlines() if line.startswith(prefix)]
+        self.assertEqual(1, len(lines))
+        shown = lines[0][len(prefix):]
+        self.assertEqual(160, len(shown))
+        self.assertNotIn("second line", shown)
+        self.assertEqual(1, len(self.ledger()))
+
+    def test_no_first_check_skips_the_check_on_untouched_files(self):
+        (self.repo / "a.py").write_text("done\n")
+        self.fake("cline", "Path('a.py').write_text('done again')\n" + gemma_usage(100))
+        result = self.run_task("--no-first-check")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("The check fails now", result.stdout)
+        self.assertEqual(1, len(self.ledger()))
+
+    def test_a_bad_branch_with_origin_stops_before_starting(self):
+        origin = self.top / "origin.git"
+        subprocess.run(["git", "init", "--bare", "-b", "main", str(origin)], check=True, capture_output=True)
+        subprocess.run(["git", "branch", "-M", "main"], cwd=self.repo, check=True)
+        subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=self.repo, check=True)
+        subprocess.run(["git", "push", "-u", "origin", "main"], cwd=self.repo, check=True, capture_output=True)
+
+        result = self.run_task()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn("Not started.", result.stderr)
+        self.assertIn("main", result.stderr)
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
+
+    def test_unfinished_work_without_origin_stops_before_starting(self):
+        (self.repo / ".git" / "CHERRY_PICK_HEAD").write_text("abc\n")
+        result = self.run_task()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn("Not started.", result.stderr)
+        self.assertIn("cherry-pick", result.stderr.lower())
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
+
+    def test_a_changed_test_file_that_fails_in_its_third_run_fails_with_reason(self):
+        counter = self.top / "runs.count"
+        verify = (
+            f"{sys.executable} -c \"from pathlib import Path; import sys; "
+            f"sys.exit('missing') if Path('test_a.py').read_text() != 'done' else None; "
+            f"c = Path({str(counter)!r}); n = len(c.read_text()) + 1 if c.exists() else 1; c.write_text('x' * n); "
+            f"sys.exit('dice rolled 1') if n == 3 else None\""
+        )
+        task = TASK.replace("a.py", "test_a.py").replace("grep -q done test_a.py", verify)
+        self.fake(
+            "cline",
+            f"if n == 2:\n"
+            f"    assert 'Passed at first, then failed in run 3 of 5: the test depends on chance or on time.' in prompt\n"
+            f"    assert 'dice rolled 1' in prompt\n"
+            f"    assert len(Path({str(counter)!r}).read_text()) == 3\n"
+            f"Path('test_a.py').write_text('done')\n" + gemma_usage(100),
+        )
+        result = self.run_task(task=task)
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(2, self.ledger()[0]["sessions"])
+        self.assertEqual(8, len(counter.read_text()))
+        self.assertIn("The new tests passed 5 times.", result.stdout)
+
+    def test_a_task_without_a_test_file_runs_verify_once(self):
+        counter = self.top / "runs.count"
+        verify = (
+            f"{sys.executable} -c \"from pathlib import Path; import sys; "
+            f"sys.exit('missing') if Path('a.py').read_text() != 'done' else None; "
+            f"c = Path({str(counter)!r}); c.write_text((c.read_text() if c.exists() else '') + 'x')\""
+        )
+        self.fake("cline", DONE + gemma_usage(100))
+        result = self.run_task(task=TASK.replace("grep -q done a.py", verify))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("x", counter.read_text())
+        self.assertNotIn("The new tests passed 5 times.", result.stdout)
+
+    def test_repeat_runs_instead_of_verify_when_a_test_file_changes(self):
+        counter = self.top / "runs.count"
+        verify = (
+            f"{sys.executable} -c \"from pathlib import Path; import sys; "
+            f"sys.exit('missing') if Path('test_a.py').read_text() != 'done' else None; "
+            f"c = Path({str(counter)!r}); c.write_text((c.read_text() if c.exists() else '') + 'v')\""
+        )
+        repeat = (
+            f"{sys.executable} -c \"from pathlib import Path; "
+            f"c = Path({str(counter)!r}); c.write_text((c.read_text() if c.exists() else '') + 'r')\""
+        )
+        task = TASK.replace("a.py", "test_a.py").replace(
+            "grep -q done test_a.py", f"{verify}\nrepeat: {repeat}"
+        )
+        self.fake("cline", "Path('test_a.py').write_text('done')\n" + gemma_usage(100))
+        result = self.run_task(task=task)
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("vrrrr", counter.read_text())
+        self.assertIn("The new tests passed 5 times.", result.stdout)
+
+    def test_a_copy_shares_the_ledger_the_quota_list_and_the_gemma_lane(self):
+        copy = self.top / "copy"
+        subprocess.run(["git", "worktree", "add", "-q", "-b", "agy/copy", str(copy)], cwd=self.repo, check=True,
+                       env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")})  # a commit hook sets them
+        self.env["COACH_ROOT"] = str(copy)
+        self.fake("cline", "import fcntl\ntry:\n    fcntl.flock(open(%r, 'w'), fcntl.LOCK_EX | fcntl.LOCK_NB)\n    sys.exit('the lane is free')\n"
+                           "except BlockingIOError:\n    pass\n" % str(self.repo / ".gemma/gemma.lane") + DONE + gemma_usage(100))
+        result = self.run_task()
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["gemma"], [r["tool"] for r in self.ledger()])
+        self.assertFalse((copy / ".usage").exists())
+        self.assertEqual("start\n", (self.repo / "a.py").read_text())
+        self.fake("copilot", copilot_usage(0))
+        off = {"copilot": "2099-01-01T00:00:00+00:00"}
+        (self.repo / ".gemma/off.json").write_text(json.dumps(off))
+        (copy / "a.py").write_text("start\n")
+        self.assertIn("quota", (r := self.run_task("--tool", "copilot")).stdout + r.stderr)
+
+    def test_which_files_hold_tests(self):
+        code = "import run_task, sys; print([run_task.is_test_file(p) for p in sys.argv[1:]])"
+        for expected, names in ((True, ("tools/test_a.py", "a.test.ts", "a.test.tsx", "UI/src/A.stories.tsx", "a.spec.ts", "ATests.cs")),
+                                (False, ("a.py", "A.tsx", "contest.py", "Tests.md"))):
+            out = subprocess.run([sys.executable, "-c", code, *names], cwd=TOOLS, capture_output=True, text=True, env=self.env)
+            self.assertEqual(f"{[expected] * len(names)}\n", out.stdout, out.stderr)
+
+    def test_an_empty_repeat_stops_before_starting(self):
+        task = TASK.replace("verify: grep -q done a.py", "verify: grep -q done a.py\nrepeat:")
+        result = self.run_task(task=task)
+
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("repeat", result.stderr.lower())
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
 
 
 class UsageTests(ToolTests):

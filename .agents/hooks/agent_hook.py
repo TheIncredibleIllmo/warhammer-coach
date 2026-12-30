@@ -184,8 +184,10 @@ def quiet(command, cwd):
 
 def run_all(cwd, *commands):
     """Run commands in order. Return the first failing output, or an empty string."""
+    # In a commit hook GIT_DIR names the repo being committed. A test that runs git would change that one.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     for command in commands:
-        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=280)
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=280, env=env)
         if result.returncode:
             from trim import failures_only  # here, so the guard works even if tools/ is broken
 

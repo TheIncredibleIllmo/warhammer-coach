@@ -31,6 +31,9 @@ playwright-report/
 # Cline and Gemma runner
 .gemma/
 
+# Hand-over between two sessions of Claude Code
+/CONTINUE.md
+
 # Token ledger
 .usage/
 

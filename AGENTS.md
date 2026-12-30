@@ -17,9 +17,11 @@ Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; 
 - All five repos are public. Never add rules text, datasheets, photos, PDFs or Games Workshop art. Game text stays in `~/Downloads/40k-core-rules-text`.
 - For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ.
 - Answers shown to the player are computed or checked in code, never decided by a language model.
+- Branches are `<owner>/<topic>`: `claude/`, `agy/`, `copilot/`, `gemma/`. Start from the newest `origin/main`, never from a local `main` or a finished branch. Claude Code creates, joins and removes them; other agents stay on the branch they were given.
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
 - Spend few tokens: read only what the task needs, load one skill, and search the web only when the repo has no answer.
 - Everything the player reads exists in English (USA) and Spanish (Latin America). Words: `docs/spanish.md`.
+- Lessons learned: read `MEMORY.md` before you plan, review or write a test. Tell Claude Code about a new one.
 - "Collision" means another agent has that file or changed it. Never work around it: read the file again, take other work, or tell the user.
 - Do only the task asked. If it needs a design decision not covered here, stop and ask.
 
@@ -51,7 +53,10 @@ Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; 
 | Show open pull requests and findings | `python3 tools/prs.py` |
 | Answer and resolve a finding | `tools/answer.sh <repo> <pr> <comment> "<text>"` |
 | Who is changing what | `tools/claims.py` |
-| Token report | `tools/usage.py report` |
+| Is every branch fit to work on? List finished ones | `tools/branches.py check`, `tools/branches.py clean` |
+| Give a task its own copy of the project | `tools/workspace.py add <topic> --agent <owner>`, `list`, `remove <topic>` |
+| Token report, and who got worse | `tools/usage.py report`, `tools/usage.py drift` |
+| Test an agent with five frozen tasks | `tools/canaries.py run --tool <agent>` |
 
 ## Skills: read the matching one first
 - API: `new-slice`, `ef-query`, `write-tests`

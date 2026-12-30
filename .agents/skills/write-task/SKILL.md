@@ -17,6 +17,8 @@ description: Split a job into tasks for Antigravity, Copilot and Gemma, and run 
 | Copilot or Antigravity | A slice, a feature or a fix with a failing test. Leave the tool open and the runner picks |
 | Nobody: do it yourself | Contracts, schema, rules of the game, changes across repos, anything under ten lines |
 
+Read `MEMORY.md` first: it lists the mistakes that cost a try.
+
 ## Write `docs/tasks/<name>.md`
 ```
 ---
@@ -25,16 +27,21 @@ level: 2
 edit: every file it may change, new ones too
 read: only the files it needs, and one skill
 verify: a command that fails when the work is wrong
+repeat: only the new tests, without the slow rest (optional)
 ---
 What the player gets. What exists already. What must not change.
 Every decision, made. Edge cases: empty, missing, broken.
 ```
 - `verify` must fail on a broken build: `build && test`, never `build | grep`.
+- Use `repeat:` when `verify` is slow: it runs only the new tests 4 more times after `verify` passes when a test file changed.
 - A check that cannot see a drawing or a text does not judge it. Say in the task what you will look at.
-- Try the check on the empty work first: it has to fail for the right reason.
+- The runner tries `verify` on the untouched files first and prints the first line of its failure; look at that line to be sure it fails for the right reason.
+- Under 300 words and one group of requirements. More than that: write a second task.
 - Nothing private in a task: names of files are fine, their content is not.
 
 ## Run
+Two tasks for one repo, or a change to `tools/`: give each its own copy, `docs/orchestration.md#a-copy-per-task`.
+
 `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md` in the background. Go on with something that touches other files, and claim those first with `tools/claims.py take <file>`.
 
 ## After

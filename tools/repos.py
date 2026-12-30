@@ -4,6 +4,15 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(os.environ.get("COACH_ROOT") or Path(__file__).resolve().parents[1]).resolve()
+
+
+def main_root():
+    """The owner's project folder, also when ROOT is a copy made by workspace.py. Its .git is then a file that points there."""
+    link = ROOT / ".git"
+    return Path(link.read_text().removeprefix("gitdir:").strip()).parents[2] if link.is_file() else ROOT
+
+
+MAIN = main_root()  # the ledger, the quota list and Gemma's lane are shared by every copy
 PARTS = ("API", "UI", "e2e", "extractor")
 
 
