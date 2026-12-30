@@ -7,7 +7,7 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 | Claude Code (Opus) | Contracts, design, schema, rules of the game, changes across repos, reviews, git, and tasks the runner stops | What others can build | None by script, so it hands out first |
 | Antigravity (Gemini) | UI features, slices, design pages, texts | Design decisions | 300K tokens, 15 minutes. Asks before a commit |
 | Copilot (GPT Terra 6.1, medium) | API slices with failing tests, texts | Drawings and layout: it cannot look at them | 60 credits a session; shell commands: `dotnet build`, `dotnet test`, `npm run`, `npx vitest` |
-| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes |
+| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens. New files full of quotation marks | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes |
 | Claude Sonnet | Stand-in for level 2 when neither of the two is installed, or when chosen | | As Antigravity |
 
 `tools/usage.py report`, 2026-12-30:
@@ -67,6 +67,7 @@ Measured on 2026-12-30, after the new checks, branch rule and copies were in:
 | Alarm | Antigravity passed 40% of its last 10 tasks on the first try, 72% before |
 | Its canaries | 5 of 5 on the first try, 82K to 173K tokens with cached ones |
 | Reading | The agent is fine, the newest tasks were not: tools with four or five requirements each |
+| Gemma's canary | `edge-test` failed after 3 tries and 25 minutes. Ollama could not parse four of its edits: the test is about quotation marks. Its other tasks passed, so it only gets tasks with few quotes |
 | Length of a task | First try 18 of 25 under 300 words, 7 of 12 above. A hint, not a proof |
 
 There is no canary run from before these changes, so they are not proven to help. That shows in `drift` after the next 10 tasks of each agent. Until then: one requirement group per task, under 300 words, and a second task instead of a longer one.
