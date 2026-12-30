@@ -12,6 +12,9 @@ __pycache__/
 bin/
 obj/
 .env
+.env.*
+!.env.example
+appsettings*Local.json
 TestResults/
 
 # Personal agent settings

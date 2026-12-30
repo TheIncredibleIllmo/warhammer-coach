@@ -27,9 +27,9 @@ DENY = {
 }
 PUSH = GIT + r"push\b"
 COMMIT = GIT + r"commit\b"
-SECRET = re.compile(r"(?:^|[/\s])(?:\.env(?!\.example)(?:\.\w+)?|appsettings\.\w*Local\.json)(?=$|\s)")
+SECRET = re.compile(r"(?:^|[/\s])(?:\.env(?!\.example)(?:\.\w+)*|appsettings\.(?:\w+\.)*\w*Local\.json)(?=$|\s)", re.IGNORECASE)
 GENERATED = re.compile(r"Migrations/.*(?:\.Designer|ModelSnapshot)\.cs$")
-DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic)$|(?:^|/)\.env$", re.IGNORECASE)
+DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic)$", re.IGNORECASE)
 
 
 def tool_input(agent, event):
@@ -165,7 +165,7 @@ def stop(agent, event):
 
 def commit():
     staged = git("diff", "--cached", "--name-only", "--diff-filter=ACMR")
-    leaked = [f for f in staged.splitlines() if DATA.search(f)]
+    leaked = [f for f in staged.splitlines() if DATA.search(f) or SECRET.search(f)]
     if leaked:
         sys.exit("Refusing to commit data or secret files:\n" + "\n".join(leaked))
     if failure := verify(staged):
