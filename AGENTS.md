@@ -40,6 +40,7 @@ Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail li
 | :--- | :--- |
 | Clone or update the four repos | `tools/setup.sh` |
 | Start or stop everything | `tools/stack.sh up`, `tools/stack.sh down` |
+| Show the whole app through a private dev tunnel | `tools/tunnel.sh up`, `tools/tunnel.sh down`, `tools/tunnel.sh status` |
 | Check the API (in `API/`) | `dotnet build`, `dotnet test --project tests/Api.UnitTests` |
 | Check the UI (in `UI/`) | `npm run check`, `npm test` |
 | UI without the API (in `UI/`) | `npm run dev:mock`, `npm run storybook` |
