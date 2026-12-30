@@ -4,11 +4,13 @@
     tools/run_task.py docs/tasks/<name>.md [--level 1|2|3] [--tool antigravity|copilot|claude]
 
 Level 1: gemma4:12b through Cline, one file.   Level 2: Antigravity, Copilot or Claude Sonnet, a slice from a spec.
-Level 3: Claude Opus, design and hard bugs.    A task moves up one level only after its checks fail.
+Level 3: Claude Opus, only when the task says so.
+A task gets three tries: two with the first tool, the last with a stronger or another one. Then Claude Code takes it over.
 A task header may name a `role` from .agents/roles/<name>.md; it leads the prompt and can set the level.
 Every run is logged by usage.py. See docs/token-control.md.
 """
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -35,6 +37,10 @@ ROLES = ROOT / ".agents" / "roles"
 MAX_TASK_TOKENS = 10_000
 MAX_READ_FILES = 3
 ROTATE_AT = 24_000
+WINDOW_FULL = "window nearly full"
+
+TRIES = 3        # the first one and two more, for the whole task (the owner's rule)
+SAME_TOOL = 2    # after two misses, fresh eyes help more than a third time
 
 
 @dataclass(frozen=True)
@@ -42,17 +48,17 @@ class Runner:
     tool: str
     level: int
     model: str
-    sessions: int
+    sessions: int             # Gemma: a full window starts a new session, which is not a new try
     seconds: int              # Gemma: per session. Others: for the whole level.
     window: int = 0           # start a new session at this context size
     budget: int = 0           # stop the level at this many fresh tokens (in + out)
 
 
-GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=3, seconds=600, window=ROTATE_AT)
-ANTIGRAVITY = Runner("antigravity", 2, os.environ.get("COACH_AGY_MODEL", ""), sessions=2, seconds=900, budget=300_000)
-COPILOT = Runner("copilot", 2, os.environ.get("COACH_COPILOT_MODEL", "gpt-6.1-terra"), sessions=2, seconds=900, budget=300_000)
-SONNET = Runner("claude", 2, "sonnet", sessions=2, seconds=900, budget=300_000)
-OPUS = Runner("claude", 3, "opus", sessions=2, seconds=1200, budget=400_000)
+GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=4, seconds=600, window=ROTATE_AT)
+ANTIGRAVITY = Runner("antigravity", 2, os.environ.get("COACH_AGY_MODEL", ""), sessions=3, seconds=900, budget=300_000)
+COPILOT = Runner("copilot", 2, os.environ.get("COACH_COPILOT_MODEL", "gpt-6.1-terra"), sessions=3, seconds=900, budget=300_000)
+SONNET = Runner("claude", 2, "sonnet", sessions=3, seconds=900, budget=300_000)
+OPUS = Runner("claude", 3, "opus", sessions=3, seconds=1200, budget=400_000)
 
 COPILOT_USAGE = WORK / f"copilot-{os.getpid()}.json"  # one per run: several tasks may run at once
 
@@ -167,6 +173,22 @@ def route(task, records):
 
 # --- keeping a run inside its files -------------------------------------------
 
+def wait_for_lane(task):
+    """One task at a time in each repo: two would break each other's build. Tasks for different repos run side by side.
+    The system frees a lane when this process ends, also after a crash."""
+    WORK.mkdir(exist_ok=True)
+    lanes = []
+    for name in sorted({repos.home(e)[0] or "shared" for e in task.edit}):  # sorted: two tasks never wait for each other
+        lane = open(WORK / f"{name}.lane", "w")
+        try:
+            fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"Waiting: another task is at work in {name}.", flush=True)
+            fcntl.flock(lane, fcntl.LOCK_EX)
+        lanes.append(lane)
+    return lanes
+
+
 def owner_of(task):
     return f"task:{task.name}:{os.getpid()}"
 
@@ -180,9 +202,11 @@ def claim(task):
     os.environ["COACH_OWNER"] = owner_of(task)  # the hooks of the tools we start read this
 
 
-def changed_files():
-    """Every file that differs from HEAD, with its content (None when deleted)."""
-    return {n: (ROOT / n).read_bytes() if (ROOT / n).is_file() else None for n in repos.changed()}
+def changed_files(task):
+    """Every file that differs from HEAD in the repos of the task, with its content (None when deleted).
+    Somebody else may be at work in the other repos, so what changes there is never ours to undo."""
+    ours = {repos.home(e)[0] for e in task.edit}
+    return {n: (ROOT / n).read_bytes() if (ROOT / n).is_file() else None for n in repos.changed() if repos.home(n)[0] in ours}
 
 
 def allowed(name, task):
@@ -191,7 +215,7 @@ def allowed(name, task):
 
 def undo_strays(before, task, since):
     """Put back every file the model touched outside its task. Copies go to .gemma/strays."""
-    after = changed_files()
+    after = changed_files(task)
     clean = b"\0clean"
     others = claims.protected(owner_of(task), since)  # another agent's work is not ours to undo
     strays = [n for n in {**before, **after} if not allowed(n, task) and before.get(n, clean) != after.get(n, clean)
@@ -228,10 +252,12 @@ COMMANDS = {
     "claude": [os.environ.get("CLAUDE_BIN", "claude"), "--setting-sources", "project", "--strict-mcp-config",
                "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose", "--allowedTools",
                "Read,Edit,Write,Glob,Grep,Skill,Bash(dotnet build:*),Bash(dotnet ef migrations add:*),Bash(npm run:*)"],
-    # No shell, no connectors, and the credit limit is the brake because tokens are only known at the end.
+    # No connectors, and only the commands that build and test. Whatever no rule allows is refused.
+    # The credit limit is the brake, because tokens are only known at the end.
     "copilot": [os.environ.get("COPILOT_BIN", "copilot"), "--reasoning-effort", "medium", "--output-format", "json",
                 "--no-ask-user", "--no-auto-update", "--disable-builtin-mcps", "--trust-folder", "--max-ai-credits", "60",
-                "--available-tools", "view,apply_patch,edit,create,glob,rg,grep,skill", "--allow-tool", "write",
+                "--available-tools", "view,apply_patch,edit,create,glob,rg,grep,skill,bash,read_bash", "--allow-tool", "write",
+                *(a for c in ("dotnet build", "dotnet test", "npm run", "npx vitest") for a in ("--allow-tool", f"shell({c}:*)")),
                 "--usage-output-file", str(COPILOT_USAGE)],
 }
 
@@ -342,7 +368,7 @@ def run_session(runner, prompt, limits):
         if not session.calls or session.ended != "finished":
             continue
         if runner.window and sum(list(session.calls.values())[-1].values()) >= runner.window:
-            end("window nearly full")
+            end(WINDOW_FULL)
         elif budget and session.fresh() >= budget:
             end("token budget")
     process.wait()
@@ -394,15 +420,20 @@ def snapshot(task):
     return {str(p): p.read_bytes() for p in files if p.is_file()}
 
 
-def run_level(runner, task, handoff):
+def tries(sessions):
+    return sum(s.ended != WINDOW_FULL for s in sessions)
+
+
+def run_level(runner, task, handoff, limit):
+    """Let one tool try, `limit` times at most."""
     """Return (record for the ledger, handoff for whoever comes next)."""
     original, started, sessions = snapshot(task), time.monotonic(), []
     failure = "not started"
-    while failure and len(sessions) < runner.sessions:
+    while failure and len(sessions) < runner.sessions and tries(sessions) < limit:
         used = sum(s.fresh() for s in sessions)
         left = runner.seconds if runner.level == 1 else runner.seconds - (time.monotonic() - started)
         since = time.time()
-        before = changed_files()
+        before = changed_files(task)
         session = run_session(runner, build_prompt(task, runner, handoff), (left, runner.budget and runner.budget - used))
         sessions.append(session)
         strays = undo_strays(before, task, since)
@@ -433,27 +464,38 @@ def run_level(runner, task, handoff):
             "model": sessions[-1].model or "unknown", "task": task.name, "role": task.role, "level": runner.level,
             **{k: totals[k] for k in ("tokens_in", "tokens_cached", "tokens_out")},
             "credits": round(sum(credits), 2) if credits else None,
-            "seconds": round(time.monotonic() - started), "sessions": len(sessions),
+            "seconds": round(time.monotonic() - started), "sessions": len(sessions), "tries": tries(sessions),
             "session_ids": [s.id for s in sessions if s.id],
             "passed": None if stopped == "interrupted" else not failure, "stopped": stopped}, handoff
 
 
+def after(runner, records, task):
+    """Who gets the last try, or None when the same tool has to do it."""
+    if runner.level == 1:
+        return second_level(records, role=task.role)
+    others = [r for r in (ANTIGRAVITY, COPILOT) if r.tool != runner.tool and shutil.which(COMMANDS[r.tool][0])]
+    return others[0] if runner.level == 2 and others else None
+
+
 def climb(task, options, start):
-    """Run the task, moving up a level each time its checks fail. Return the last record and handoff."""
-    (level, why), handoff, records = start, "", usage.load()
+    """Run the task until its checks pass or its tries are used up. Return the last record and handoff."""
+    (level, why), handoff, records, left = start, "", usage.load(), TRIES
+    runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool, task.role), 3: OPUS}[level]
     while True:
-        runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool, task.role), 3: OPUS}[level]
-        if options.budget and level > 1:
+        if options.budget and runner.level > 1:
             runner = replace(runner, budget=options.budget)
         print(f" {runner.tool} {runner.model}".rstrip(), flush=True)
-        record, handoff = run_level(runner, task, handoff)
+        following = after(runner, records, task)
+        record, handoff = run_level(runner, task, handoff, min(SAME_TOOL, left) if following else left)
+        left -= max(record["tries"], 1)
         record["routed"] = why
-        moves_up = record["stopped"] == "checks failed" and level < 3
-        record["escalated_to"] = f"level {level + 1}" if moves_up else None
+        if record["stopped"] != "checks failed" or left <= 0:
+            following = None
+        record["escalated_to"] = following and (following.tool if following.level == runner.level else f"level {following.level}")
         usage.save([record])
-        if not moves_up:
+        if not following:
             return record, handoff
-        level, why = level + 1, f"{runner.tool} failed the checks"
+        why, runner = f"{runner.tool} failed the checks", following
 
 
 def main():
@@ -475,11 +517,14 @@ def main():
     if options.check_only:
         return
 
+    lanes = wait_for_lane(task)  # held until the end
     claim(task)
     try:
         record, handoff = climb(task, options, (level, why))
     finally:
         claims.release(owner_of(task))
+        for lane in lanes:
+            lane.close()
     if record["passed"]:
         print("Checks passed. Review the diff before committing: checks can pass on weak work.")
         return
@@ -487,7 +532,7 @@ def main():
     note = WORK / f"{task.name}.handoff.md"
     note.parent.mkdir(exist_ok=True)
     note.write_text(f"# {task.name}: stopped, {record['stopped']}\n\n{task.text}\n{handoff}\n")
-    sys.exit(f"Stopped: {record['stopped']}. Handoff note: {note.relative_to(ROOT)}")
+    sys.exit(f"Stopped: {record['stopped']}. Claude Code takes it over. Handoff note: {note.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

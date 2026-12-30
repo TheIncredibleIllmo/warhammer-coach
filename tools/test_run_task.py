@@ -1,4 +1,5 @@
 """Tests with scripted stand-ins for the three tools: python3 -m unittest discover tools"""
+import fcntl
 import json
 import os
 import re
@@ -110,7 +111,7 @@ class RunTests(ToolTests):
         result = self.run_task()
         gemma, agy = self.ledger()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual((3, False, "level 2", "checks failed"), tuple(gemma[k] for k in ("sessions", "passed", "escalated_to", "stopped")))
+        self.assertEqual((2, False, "level 2", "checks failed"), tuple(gemma[k] for k in ("sessions", "passed", "escalated_to", "stopped")))
         self.assertEqual((900, 7, 5, True, "gemma failed the checks"), tuple(agy[k] for k in ("tokens_in", "tokens_cached", "tokens_out", "passed", "routed")))
 
     def test_the_budget_stops_the_run_with_a_handoff_and_no_escalation(self):
@@ -133,6 +134,14 @@ class RunTests(ToolTests):
         [run] = self.ledger()
         self.assertEqual(("interrupted", None, 9), (run["stopped"], run["passed"], run["tokens_out"]))
         self.assertIn("not judged", self.run_tool("usage.py", "report").stdout)
+
+    def test_after_three_tries_claude_code_takes_over(self):
+        self.fake("copilot", WRONG)
+        self.fake("agy", WRONG)
+        result = self.run_task("--tool", "copilot")
+        self.assertEqual([("copilot", 2, "antigravity"), ("antigravity", 1, None)],
+                         [(r["tool"], r["sessions"], r["escalated_to"]) for r in self.ledger()])
+        self.assertIn("Claude Code takes it over", result.stderr)
 
     def test_the_last_level_gives_up(self):
         self.fake("claude", WRONG)
@@ -254,6 +263,32 @@ class RunTests(ToolTests):
         self.run_task()
 
         self.assertEqual(("theirs", "theirs"), ((self.repo / "c.py").read_text(), (self.repo / "new.py").read_text()))
+        self.assertEqual("keep\n", (self.repo / "b.py").read_text())
+
+    def test_tasks_in_one_repo_wait_and_in_two_repos_run_side_by_side(self):
+        subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
+        lanes = self.repo / ".gemma"
+        lanes.mkdir(exist_ok=True)
+        with open(lanes / "UI.lane", "w") as busy:
+            fcntl.flock(busy, fcntl.LOCK_EX)
+            self.fake("cline", gemma_usage(100) + DONE)
+            self.assertEqual(0, self.run_task().returncode)  # the shared repo does not wait for UI
+            self.fake("cline", gemma_usage(100) + "Path('UI/a.py').write_text('done')\n")
+
+            (self.top / "ui.md").write_text(TASK.replace("a.py", "UI/a.py"))
+            waiting = subprocess.Popen([sys.executable, TOOLS / "run_task.py", str(self.top / "ui.md")],
+                                       stdout=subprocess.PIPE, text=True, env=self.env)
+            self.assertIn("level 1", waiting.stdout.readline())
+            self.assertIn("Waiting: another task is at work in UI", waiting.stdout.readline())
+        waiting.communicate(timeout=30)
+        self.assertEqual(2, len(self.ledger()))
+
+    def test_a_change_in_another_repo_is_not_undone(self):
+        subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
+        self.fake("cline", "Path('UI/new.ts').write_text('theirs')\nPath('b.py').write_text('stray')\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        self.assertEqual("theirs", (self.repo / "UI/new.ts").read_text())
         self.assertEqual("keep\n", (self.repo / "b.py").read_text())
 
     def test_work_finished_before_the_run_does_not_protect_a_stray(self):

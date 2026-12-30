@@ -1,0 +1,14 @@
+---
+role: implementer
+edit: API/src/Api/Features/Lessons/Place.cs, API/src/Api/Features/Lessons/SavePlace.cs, API/src/Api/Features/Lessons/LessonRepository.cs, API/src/Api/Features/Lessons/GetLesson.cs, API/src/Api/Features/Lessons/ListLessons.cs, API/src/Api/Features/Lessons/FinishLesson.cs
+read: API/src/Api/Data/LessonPlace.cs, API/src/Api/Features/Lessons/Scene.cs, API/src/Api/Features/Training/TrainingRepository.cs, API/tests/Api.UnitTests/PlaceTests.cs, API/tests/Api.IntegrationTests/PlaceTests.cs, .agents/skills/new-slice/SKILL.md, .agents/skills/ef-query/SKILL.md
+verify: cd API && dotnet build && dotnet test --project tests/Api.UnitTests --filter-class "*PlaceTests" --filter-class "*LessonTests" --filter-class "*ArchitectureTests" && dotnet test --project tests/Api.IntegrationTests
+---
+A lesson that is left in the middle must go on where the player stopped, with the same dice, on any device. The table, the endpoints and the shapes exist. Fill in what is marked TODO. Do not change a test, a record or a route.
+
+- `Place.Fits(steps)`: `Step` is a step of the lesson. There are no more `Picks` than steps. A pick other than -1 is an option of a step that asks. Every rolled step has a `Roll`. Every step before `Step` is complete: its `Ask` has a pick, its `Roll` is rolled.
+- `LessonRepository`, always for `Player.LocalId`: list without tracking. Save replaces the row with the same key, and eight saves at the same moment all succeed with one row left: take the lock on the player that `ITrainingRepository.ChangePlayerAsync` already offers, or use one upsert statement. Forget is one `ExecuteDeleteAsync`.
+- `GetLesson`: add a nested `Handler` (register nothing: `Program.cs` is not yours, so take `ArmyFolder` and `ILessonRepository` as parameters of `Handle` in one `[AsParameters]` record if you need more than 3). It goes on with the saved place when the request names no unit, weapon and target, or names exactly the saved ones. Then it builds the lesson with `new Random(place.Seed)` and the saved units, and returns the saved `Place` if it fits. In every other case, also when the saved units no longer exist, it builds a new lesson for the request with a random seed and returns `Place.Start(seed)`. `Build` keeps its two parameters. Reading never writes.
+- `SavePlace.Handler`: gets `ArmyFolder` and `ILessonRepository`. It builds the lesson from the request and the seed of the place. An error of `Build` is returned as it is. A place that does not fit is an `ErrorKind.Invalid` error with code `place` and a text in both languages. Otherwise it saves the place with the number of steps, and the units of `Choice` when the lesson has one.
+- `ListLessons`: `Halfway` is the step from 1 and the number of steps of the saved place, or null. One query for all lessons.
+- `FinishLesson`: forgets the place in the same transaction as the points, inside `ChangePlayerAsync`.

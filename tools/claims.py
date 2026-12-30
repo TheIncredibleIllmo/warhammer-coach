@@ -178,7 +178,11 @@ def protected(owner, since=0):
 
 
 def main():
-    if sys.argv[1:2] == ["release"] and len(sys.argv) == 3:
+    if sys.argv[1:2] == ["take"] and len(sys.argv) > 2:
+        owner = os.environ.get("COACH_OWNER") or f"claude:{os.environ.get('CLAUDE_CODE_SESSION_ID', '')[-12:]}"
+        if problem := take(owner, sys.argv[2:]):
+            sys.exit(problem)
+    elif sys.argv[1:2] == ["release"] and len(sys.argv) == 3:
         release(names=() if sys.argv[2] == "all" else [sys.argv[2]])
     elif len(sys.argv) > 1:
         sys.exit(__doc__)
