@@ -20,6 +20,7 @@ Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; 
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
 - Spend few tokens: read only what the task needs, load one skill, and search the web only when the repo has no answer.
 - Everything the player reads exists in English (USA) and Spanish (Latin America). Words: `docs/spanish.md`.
+- Lessons learned: read `MEMORY.md` before you plan, review or write a test. Tell Claude Code about a new one.
 - "Collision" means another agent has that file or changed it. Never work around it: read the file again, take other work, or tell the user.
 - Do only the task asked. If it needs a design decision not covered here, stop and ask.
 

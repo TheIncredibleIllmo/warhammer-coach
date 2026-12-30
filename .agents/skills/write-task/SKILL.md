@@ -17,6 +17,8 @@ description: Split a job into tasks for Antigravity, Copilot and Gemma, and run 
 | Copilot or Antigravity | A slice, a feature or a fix with a failing test. Leave the tool open and the runner picks |
 | Nobody: do it yourself | Contracts, schema, rules of the game, changes across repos, anything under ten lines |
 
+Read `MEMORY.md` first: it lists the mistakes that cost a try.
+
 ## Write `docs/tasks/<name>.md`
 ```
 ---

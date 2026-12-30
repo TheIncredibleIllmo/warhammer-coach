@@ -1,0 +1,25 @@
+# Lessons learned
+
+For every agent. One line for each lesson: what happened, then what to do. It is public: no names, no private data, no game text.
+Claude Code adds a line when a collision, a wrong check or weak work cost a try. A lesson that a tool now enforces is deleted. At most 30 lines.
+
+## Collisions
+- A script changed files without a claim, and the runner put the old version back. Claim first: `tools/claims.py take <file>`.
+- While an agent changes `tools/run_task.py`, no other task can start. Change the runner in its own worktree, or when every lane is empty.
+- A command that switches or merges a branch is refused while an agent works in any repo it might touch. Run it alone, with `git -C <repo>`.
+- A pipeline and the local app need the same ports. Before `tools/stack.sh e2e`, look whether a pipeline runs.
+- The UI commit check compares its types with the API folder as it is checked out. Put both folders on matching branches first.
+
+## Writing a task
+- 13 of 84 runs failed because the check was wrong, not the agent. Run the check on the untouched code first: it must fail, and for the right reason.
+- Every file that the check needs changed belongs in `edit:`.
+- Name exact words of the app only after looking them up in the code.
+
+## Writing tests
+- Dice are random. A test that needs a certain result sets the seed, or repeats until it has one. Run a new test five times.
+- A page test with a dropdown finds it by role: its label also contains the options.
+- Look at how the page really gets there. Two questions come before the attack of a shooting lesson.
+
+## Tools
+- "0 tokens" means that the agent never worked: look at its quota before you try again. Nobody buys more.
+- GitHub may refuse GraphQL while REST still answers. Ask rarely, and never in a loop.

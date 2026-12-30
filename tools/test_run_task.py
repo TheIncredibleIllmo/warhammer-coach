@@ -440,6 +440,94 @@ class RunTests(ToolTests):
         self.fake("agy", "assert 'COPILOT_CLI' not in os.environ\n" + DONE + agy_usage(100))
         self.assertEqual(0, self.run_task("--tool", "antigravity").returncode)
 
+    def test_copilot_quota_used_up_turns_it_off_and_hands_over_with_all_tries(self):
+        error = {"type": "session.error", "data": {"errorType": "quota", "errorCode": "quota_exceeded",
+                                                   "statusCode": 402, "message": "SECRET-QUOTA-MSG"}}
+        self.fake("copilot", say(error) + "sys.exit(1)\n")
+        self.fake("agy", f"if n < 3:\n    {WRONG}else:\n    {DONE}" + agy_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        copilot, agy = self.ledger()
+        self.assertEqual(("copilot", "quota used up", None, 0, "antigravity"),
+                         (copilot["tool"], copilot["stopped"], copilot["passed"], copilot["tries"], copilot["escalated_to"]))
+        self.assertEqual(("antigravity", 3, True), (agy["tool"], agy["sessions"], agy["passed"]))
+        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("antigravity takes over.", result.stdout)
+        off_file = self.repo / ".gemma/off.json"
+        off_data = json.loads(off_file.read_text())
+        self.assertEqual(["copilot"], list(off_data.keys()))
+        self.assertNotIn("SECRET-QUOTA-MSG", result.stdout + result.stderr + json.dumps(self.ledger()) + off_file.read_text())
+
+    def test_a_tool_that_is_off_is_skipped_even_when_asked_for_and_retried_after_24_hours(self):
+        from datetime import datetime, timedelta, timezone
+        off_file = self.repo / ".gemma/off.json"
+        off_file.parent.mkdir(exist_ok=True)
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
+        off_file.write_text(json.dumps({"copilot": future}))
+        self.fake("agy", DONE + agy_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["antigravity"], [r["tool"] for r in self.ledger()])
+        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("antigravity takes over.", result.stdout)
+
+        past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
+        off_file.write_text(json.dumps({"copilot": past}))
+        (self.repo / "a.py").write_text("start\n")
+        self.fake("copilot", DONE + copilot_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("copilot", self.ledger()[-1]["tool"])
+
+    def test_a_tool_that_is_off_without_another_tool_stops_for_claude_code(self):
+        from datetime import datetime, timedelta, timezone
+        off_file = self.repo / ".gemma/off.json"
+        off_file.parent.mkdir(exist_ok=True)
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
+        off_file.write_text(json.dumps({"copilot": future, "antigravity": future}))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("Claude Code takes over.", result.stdout)
+        self.assertIn("Claude Code takes it over", result.stderr)
+
+    def test_a_broken_off_file_stops_nothing(self):
+        off_file = self.repo / ".gemma/off.json"
+        off_file.parent.mkdir(exist_ok=True)
+        for broken in ("{", "[]", '{"copilot": 123}', '{"copilot": "soon"}', '{"copilot": {}}'):
+            with self.subTest(broken):
+                (self.repo / "a.py").write_text("start\n")
+                off_file.write_text(broken)
+                self.fake("copilot", DONE + copilot_usage(100))
+                result = self.run_task("--tool", "copilot")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_a_session_that_did_not_start_hands_over_with_all_tries(self):
+        self.fake("copilot", "")
+        self.fake("agy", f"if n < 3:\n    {WRONG}else:\n    {DONE}" + agy_usage(100))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        copilot, agy = self.ledger()
+        self.assertEqual(("copilot", "did not start", None, 0, 1, "antigravity"),
+                         (copilot["tool"], copilot["stopped"], copilot["passed"], copilot["tries"], copilot["sessions"], copilot["escalated_to"]))
+        self.assertEqual(("antigravity", 3, True), (agy["tool"], agy["sessions"], agy["passed"]))
+        self.assertIn("copilot did not start. antigravity takes over.", result.stdout)
+
+    def test_quota_used_up_does_not_count_against_the_tool_in_the_ledger(self):
+        error = {"type": "session.error", "data": {"errorType": "quota", "errorCode": "quota_exceeded", "statusCode": 402}}
+        self.fake("copilot", say(error) + "sys.exit(1)\n")
+        self.fake("agy", DONE + agy_usage(100))
+        self.run_task("--tool", "copilot")
+
+        report = self.run_tool("usage.py", "report").stdout
+        self.assertIn("| copilot |", report)
+        self.assertIn("not judged", report)
+
     def test_level_two_first_tries_the_tool_it_knows_least_about(self):
         self.write_runs(1, True, tool="antigravity", level=2)
         self.fake("copilot", DONE + copilot_usage(900))

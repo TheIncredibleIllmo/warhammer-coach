@@ -22,6 +22,7 @@ import time
 import uuid
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import claims
@@ -38,6 +39,10 @@ MAX_TASK_TOKENS = 10_000
 MAX_READ_FILES = 3
 ROTATE_AT = 24_000
 WINDOW_FULL = "window nearly full"
+QUOTA_USED = "quota used up"
+DID_NOT_START = "did not start"
+OFF_FILE = WORK / "off.json"
+OFF_HOURS = 24
 
 TRIES = 3        # the first one and two more, for the whole task (the owner's rule)
 SAME_TOOL = 2    # after two misses, fresh eyes help more than a third time
@@ -141,11 +146,64 @@ def too_big_for_gemma(task):
     return ""
 
 
+def off_tools():
+    """Tools whose quota was used up in the last 24 hours: {tool: retry_after_text}."""
+    try:
+        data = json.loads(OFF_FILE.read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    now = datetime.now(timezone.utc)
+    active = {}
+    for tool, value in data.items():
+        if not isinstance(tool, str) or not isinstance(value, str):
+            continue
+        try:
+            until = datetime.fromisoformat(value)
+        except ValueError:
+            continue
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        if until > now:
+            active[tool] = until.strftime("%Y-%m-%d %H:%M UTC")
+    return active
+
+
+def mark_off(tool):
+    """Remember that a tool's quota is used up for the next 24 hours."""
+    WORK.mkdir(exist_ok=True)
+    until = datetime.now(timezone.utc) + timedelta(hours=OFF_HOURS)
+    try:
+        data = json.loads(OFF_FILE.read_text())
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data[tool] = until.isoformat(timespec="seconds")
+    fresh = OFF_FILE.with_suffix(".tmp")
+    fresh.write_text(json.dumps(data))
+    fresh.replace(OFF_FILE)
+    return until.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def available_level2(skip):
+    off = off_tools()
+    return [r for r in (ANTIGRAVITY, COPILOT) if r.tool not in skip and r.tool not in off and shutil.which(COMMANDS[r.tool][0])]
+
+
 def second_level(records, wanted=None, role=None):
     """Antigravity or Copilot when installed, Sonnet only when neither is."""
+    off = off_tools()
     if wanted:
+        if wanted in off:
+            other = available_level2({wanted})
+            taker = other[0] if other else None
+            tail = f"{taker.tool} takes over." if taker else "Claude Code takes over."
+            print(f"{wanted} is off: its quota is used up. Next try after {off[wanted]}. {tail}", flush=True)
+            return taker
         return {"claude": SONNET, "copilot": COPILOT, "antigravity": ANTIGRAVITY}[wanted]
-    available = [r for r in (ANTIGRAVITY, COPILOT) if shutil.which(COMMANDS[r.tool][0])]
+    available = available_level2(set())
     if not available:
         return SONNET
     if len(available) == 1:
@@ -294,8 +352,13 @@ def note_call(session, tool, message):
         if step.get("usage"):
             session.calls[step["step_index"]] = usage.agy_call(step["usage"])
     elif tool == "copilot":
+        data = message.get("data") if isinstance(message.get("data"), dict) else {}
         if message.get("type") == "session.start":
-            session.id = (message.get("data") or {}).get("sessionId") or session.id
+            session.id = data.get("sessionId") or session.id
+        elif message.get("type") == "session.error" and (
+            data.get("errorType") == "quota" or data.get("errorCode") == "quota_exceeded" or data.get("statusCode") == 402
+        ):
+            session.ended = QUOTA_USED
     else:
         session.id = message.get("session_id") or session.id
         if message.get("type") == "assistant":
@@ -445,7 +508,7 @@ def snapshot(task):
 
 
 def tries(sessions):
-    return sum(s.ended != WINDOW_FULL for s in sessions)
+    return sum(s.ended not in (WINDOW_FULL, QUOTA_USED, DID_NOT_START) for s in sessions)
 
 
 def run_level(runner, task, handoff, limit):
@@ -459,17 +522,24 @@ def run_level(runner, task, handoff, limit):
         since = time.time()
         before = changed_files(task)
         commits = {n: committed_version(n) for n in before}
+        before_snap = snapshot(task)
         session = run_session(runner, build_prompt(task, runner, handoff), (left, runner.budget and runner.budget - used))
         sessions.append(session)
         strays = undo_strays((before, commits), task, since)
-        try:
-            failure = "Interrupted." if session.ended == "interrupted" else check(task, original)
-        except (KeyboardInterrupt, SystemExit):
-            session.ended, failure = "interrupted", "Interrupted."
-        handoff = write_handoff(task, session, failure)
+        if session.ended == QUOTA_USED:
+            failure = "Quota used up."
+        else:
+            try:
+                failure = "Interrupted." if session.ended == "interrupted" else check(task, original)
+            except (KeyboardInterrupt, SystemExit):
+                session.ended, failure = "interrupted", "Interrupted."
+            if session.ended == "finished" and session.fresh() == 0 and snapshot(task) == before_snap:
+                session.ended = DID_NOT_START
+        if session.ended not in (QUOTA_USED, DID_NOT_START):
+            handoff = write_handoff(task, session, failure)
         print(f"  Session {len(sessions)}: {session.ended}, {session.fresh():,} tokens in and out, checks {'failed' if failure else 'passed'}"
               + (f", undid {', '.join(strays)}" if strays else ""), flush=True)
-        if session.ended == "interrupted" or runner.level > 1 and session.ended.endswith("budget"):
+        if session.ended in ("interrupted", QUOTA_USED, DID_NOT_START) or runner.level > 1 and session.ended.endswith("budget"):
             break
 
     totals = Counter()
@@ -478,7 +548,7 @@ def run_level(runner, task, handoff, limit):
     ended = sessions[-1].ended
     if not failure:
         stopped = "checks passed"
-    elif ended == "interrupted" or runner.level > 1 and ended.endswith("budget"):
+    elif ended in ("interrupted", QUOTA_USED, DID_NOT_START) or runner.level > 1 and ended.endswith("budget"):
         stopped = ended
     elif failure == NO_CHANGE and runner.level > 1:
         stopped = "nothing written"  # a denied permission or an outage: a bigger model would not help
@@ -491,14 +561,14 @@ def run_level(runner, task, handoff, limit):
             "credits": round(sum(credits), 2) if credits else None,
             "seconds": round(time.monotonic() - started), "sessions": len(sessions), "tries": tries(sessions),
             "session_ids": [s.id for s in sessions if s.id],
-            "passed": None if stopped == "interrupted" else not failure, "stopped": stopped}, handoff
+            "passed": None if stopped in ("interrupted", QUOTA_USED, DID_NOT_START) else not failure, "stopped": stopped}, handoff
 
 
 def after(runner, records, task):
     """Who gets the last try, or None when the same tool has to do it."""
     if runner.level == 1:
         return second_level(records, role=task.role)
-    others = [r for r in (ANTIGRAVITY, COPILOT) if r.tool != runner.tool and shutil.which(COMMANDS[r.tool][0])]
+    others = available_level2({runner.tool})
     return others[0] if runner.level == 2 and others else None
 
 
@@ -506,26 +576,48 @@ def climb(task, options, start):
     """Run the task until its checks pass or its tries are used up. Return the last record and handoff."""
     (level, why), handoff, records, left = start, "", usage.load(), TRIES
     runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool, task.role), 3: OPUS}[level]
+    if not runner:
+        return {"id": uuid.uuid4().hex, "at": usage.now(), "kind": "scripted", "tool": options.tool,
+                "model": "unknown", "task": task.name, "role": task.role, "level": level,
+                "tokens_in": 0, "tokens_cached": 0, "tokens_out": 0, "credits": None,
+                "seconds": 0, "sessions": 0, "tries": 0, "session_ids": [],
+                "passed": None, "stopped": QUOTA_USED, "routed": why, "escalated_to": None}, handoff
+    skip = set()
     while True:
+        skip.add(runner.tool)
         if options.budget and runner.level > 1:
             runner = replace(runner, budget=options.budget)
         print(f" {runner.tool} {runner.model}".rstrip(), flush=True)
         following = after(runner, records, task)
+        if following and following.tool in skip:
+            following = None
         lane = lock_lane("gemma") if runner.level == 1 else None
         try:
             record, handoff = run_level(runner, task, handoff, min(SAME_TOOL, left) if following else left)
         finally:
             if lane:
                 lane.close()
-        left -= max(record["tries"], 1)
+        stopped = record["stopped"]
+        if stopped not in (QUOTA_USED, DID_NOT_START):
+            left -= max(record["tries"], 1)
         record["routed"] = why
-        if record["stopped"] != "checks failed" or left <= 0:
+        if stopped == QUOTA_USED:
+            until = mark_off(runner.tool)
+            if following and following.tool in off_tools():
+                following = None
+            taker = f"{following.tool} takes over." if following else "Claude Code takes over."
+            print(f"{runner.tool} is off: its quota is used up. Next try after {until}. {taker}", flush=True)
+        elif stopped == DID_NOT_START:
+            taker = f"{following.tool} takes over." if following else "Claude Code takes over."
+            print(f"{runner.tool} did not start. {taker}", flush=True)
+        elif stopped != "checks failed" or left <= 0:
             following = None
         record["escalated_to"] = following and (following.tool if following.level == runner.level else f"level {following.level}")
         usage.save([record])
         if not following:
             return record, handoff
-        why, runner = f"{runner.tool} failed the checks", following
+        why = f"{runner.tool} {stopped}" if stopped in (QUOTA_USED, DID_NOT_START) else f"{runner.tool} failed the checks"
+        runner = following
 
 
 def main():
