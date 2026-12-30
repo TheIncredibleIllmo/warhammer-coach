@@ -49,7 +49,7 @@ OFF_HOURS = 24
 TRIES = 3        # the first one and two more, for the whole task (the owner's rule)
 SAME_TOOL = 2    # after two misses, fresh eyes help more than a third time
 REPEAT_RUNS = 5
-TEST_PATTERNS = ("test_*.py", "*.test.ts", "*.test.tsx", "*.spec.ts", "*Tests.cs")
+TEST_PATTERNS = ("test_*.py", "*.test.ts", "*.test.tsx", "*.stories.tsx", "*.spec.ts", "*Tests.cs")
 
 
 @dataclass(frozen=True)

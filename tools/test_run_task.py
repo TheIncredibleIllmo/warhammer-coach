@@ -759,6 +759,13 @@ class RunTests(ToolTests):
         self.assertEqual("vrrrr", counter.read_text())
         self.assertIn("The new tests passed 5 times.", result.stdout)
 
+    def test_which_files_hold_tests(self):
+        code = "import run_task, sys; print([run_task.is_test_file(p) for p in sys.argv[1:]])"
+        for expected, names in ((True, ("tools/test_a.py", "a.test.ts", "a.test.tsx", "UI/src/A.stories.tsx", "a.spec.ts", "ATests.cs")),
+                                (False, ("a.py", "A.tsx", "contest.py", "Tests.md"))):
+            out = subprocess.run([sys.executable, "-c", code, *names], cwd=TOOLS, capture_output=True, text=True, env=self.env)
+            self.assertEqual(f"{[expected] * len(names)}\n", out.stdout, out.stderr)
+
     def test_an_empty_repeat_stops_before_starting(self):
         task = TASK.replace("verify: grep -q done a.py", "verify: grep -q done a.py\nrepeat:")
         result = self.run_task(task=task)
