@@ -30,7 +30,7 @@ UI/
 
 `/list` opens `ListPage`. After saving or forgetting a list, it invalidates the army list, army, unit, plan, lessons and stratagems queries; active queries are fetched again.
 
-`/plan` opens `PlanPage`. Its TanStack `planQuery` fetches `GET /api/army/plan`. It shows the jobs and checks, links each unit to its guide, and offers a retry on failure.
+`/plan` opens `PlanPage`. Its TanStack `planQuery` fetches `GET /api/army/plan`. It shows the jobs and checks, links each unit to its guide, and offers a retry on failure. An unknown job has no job badge.
 
 ## Language
 It starts as the first language of the browser that the app speaks. Settings changes it at once, on this device. `LanguageSync` then sets `<html lang>` and fetches the texts of the API again; Axios sends the language with every request.
@@ -46,7 +46,9 @@ stateDiagram-v2
   rolled --> [*]: next step
 ```
 
-A step may name a `picture`, drawn by `TableSketch` (our own drawings). A question may carry `help`; `HelpBox` shows it between the question and the answers before the player picks. The table marks the line that counts only after the answer, or it would give it away. Going back shows the answers again.
+A step may name a `picture`, drawn by `TableSketch` (our own drawings). An unknown picture is left out. A question may carry `help`; `HelpBox` shows it between the question and the answers before the player picks. The table marks the line that counts only after the answer, or it would give it away. Going back shows the answers again.
+
+A step may have no roll. A roll may have no number to reach: its `target` is `null`, so `DiceTray` shows the dice without hit or miss marks.
 
 `Threat` shows move and charge reach. `Arrival` shows positions near and far from an enemy. `PileIn` shows models moving toward an enemy.
 

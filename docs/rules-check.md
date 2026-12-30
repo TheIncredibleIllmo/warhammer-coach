@@ -21,6 +21,7 @@ Mission rules are not in the rulebook. They come from the [mission deck on Wahap
 | Wound | S against T: double 2+, higher 3+, equal 4+, lower 5+, half 6+ | 05.02 |
 | Save | Armour made worse by AP, or the invulnerable save, on the same die. 1 fails | 05.04 |
 | Damage | Finish a hurt model first. Extra damage on one model is lost | 05.04 |
+| Attack lesson weapons | Rolled attacks and damage, Lethal Hits, Devastating Wounds | 01.05, 05.04, 24.10, 24.23 |
 | Command Points | Both players gain one in every Command phase | 08.02 |
 | Moves | Normal, advance (plus one die, no charge), fall back (no shooting, no charge) | 09.04-09.07 |
 | Fall back when shaken | One die for each model: 1 or 2 hurts the unit | 06.03, 09.07 |
@@ -49,7 +50,7 @@ Mission rules are not in the rulebook. They come from the [mission deck on Wahap
 | :--- | :--- |
 | Flamers with Fire Overwatch | One rule says they always hit, the other says only a 6 hits. No official answer found |
 | Command Points at the start of the battle | No source says that you start with any |
-| Weapons with rolled attacks or damage, Devastating Wounds, Lethal Hits | The attack lesson cannot show them correctly yet. The picker says so |
+| Some attack lesson weapons | Both Lethal Hits and Devastating Wounds need a choice; limited abilities such as `DEVASTATING WOUNDS: INFANTRY` and abilities the reader does not know have no lesson. The picker says why |
 | Special abilities of units inside an attack | The lesson shows the core steps first, and says that it leaves them out |
 
 ## When the rules change
