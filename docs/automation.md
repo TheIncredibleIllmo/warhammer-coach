@@ -7,20 +7,20 @@ flowchart LR
   goal([Owner: goal]) --> plan[Claude: spec and tasks]
   plan --> run[run_task.py:<br/>role, cheapest level, budget]
   run --> review[Claude: review]
-  review -->|weak| run
+  review -->|weak| reject[Record rejection]
   review --> pr[Pull request]
   pr --> gate[Pipeline and Copilot]
   gate -->|findings| run
   gate -->|green| main[main]
   main --> report[Report and ledger]
-  report -. numbers decide who gets the next task .-> plan
+  report -. numbers inform routing .-> plan
 ```
 
 | Step | Today |
 | :--- | :--- |
-| Pick the model, watch the budget, three tries | automatic |
+| Pick the model, watch the budget, up to three tries | automatic; see [limits](token-control.md#levels-and-limits) |
 | Run the lanes side by side, stop a lane that fails | automatic, `tools/run_tasks.py` |
-| Keep agents off each other's files | automatic |
+| Keep agents off each other's files | automatic, with [limits](orchestration.md#two-agents-at-once) |
 | Checks at commit, pipeline, auto-merge | automatic |
 | Split a goal into tasks, review, answer Copilot | Claude Code, started by the owner. Skills `write-task` and `answer-review` |
 

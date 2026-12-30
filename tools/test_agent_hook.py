@@ -83,6 +83,13 @@ class CommitTests(HookTests):
         self.assertEqual(0, self.commit_check("notes.md", env={"CLAUDE_CODE_SESSION_ID": "one"}).returncode)
         self.assertEqual(0, self.commit_check("other.md").returncode)
 
+    def test_copilot_can_commit_its_own_file(self):
+        copilot = {"COPILOT_CLI": "1"}
+        self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}, env=copilot))
+
+        self.assertIn("notes.md is being changed by copilot:one", self.commit_check("notes.md", env={"CLAUDE_CODE_SESSION_ID": "one"}).stderr)
+        self.assertEqual(0, self.commit_check("notes.md", env={**copilot, "CLAUDE_CODE_SESSION_ID": "one"}).returncode)
+
 
 class GuardTests(HookTests):
     def decision(self, command):
@@ -92,6 +99,14 @@ class GuardTests(HookTests):
         for flags in ("-f", "-fd", "-fdx", "-xdf", "-d -f", "-d --force", "--force"):
             with self.subTest(flags):
                 self.assertIn("git clean", self.decision(f"git clean {flags}"))
+
+    def test_the_commit_hook_cannot_be_skipped(self):
+        for command in ("git commit --no-verify -m x", 'git commit -qm "Title\n\nMore text" --no-verify', "git -C UI commit -m 'a\nb' --no-verify", "git commit -nm x"):
+            with self.subTest(command):
+                self.assertIn("commit hook", self.decision(command))
+        for command in ('git commit -m "Refuse --no-verify"', "git commit -qF - <<'EOF'\nRefuse --no-verify\nEOF", "git commit --amend --no-edit"):
+            with self.subTest(command):
+                self.assertNotIn("commit hook", self.decision(command))
 
     def test_a_dry_run_is_allowed(self):
         for flags in ("-n", "-nd", "--dry-run"):

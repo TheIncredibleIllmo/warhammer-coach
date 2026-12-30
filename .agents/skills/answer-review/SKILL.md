@@ -6,7 +6,7 @@ description: Open pull requests with auto-merge, answer Copilot's findings and g
 # Pull request to merge
 
 1. **Open**: `git -C <repo> push -u origin <branch>`, `gh pr create`, then `gh pr merge --auto --merge`. Say in the text what changed, which repo has to merge first and which checks ran.
-2. **Order**: API, UI, then e2e, because the e2e pipeline uses `main` of the other two. The shared repo can go at any time.
+2. **Order**: API, UI, then e2e, because the e2e pipeline uses `main` of the other two. The shared repo can go at any time. Leave one conversation of the later repo open until the earlier one has merged: that holds back its auto-merge.
 3. **Work on** in a new branch. Fix findings in a worktree, so nobody's files move: `git -C API worktree add <temporary folder> <branch>`.
 4. **Findings**: `gh api repos/<owner>/<repo>/pulls/<n>/comments`. Check each one against the code, because some are wrong.
 

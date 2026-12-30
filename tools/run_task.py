@@ -173,20 +173,22 @@ def route(task, records):
 
 # --- keeping a run inside its files -------------------------------------------
 
+def lock_lane(name):
+    """Wait for one lane file. The system frees it when the file closes or this process ends."""
+    WORK.mkdir(exist_ok=True)
+    lane = open(WORK / f"{name}.lane", "w")
+    try:
+        fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"Waiting: another task is at work in {'Gemma' if name == 'gemma' else name}.", flush=True)
+        fcntl.flock(lane, fcntl.LOCK_EX)
+    return lane
+
+
 def wait_for_lane(task):
     """One task at a time in each repo: two would break each other's build. Tasks for different repos run side by side.
     The system frees a lane when this process ends, also after a crash."""
-    WORK.mkdir(exist_ok=True)
-    lanes = []
-    for name in sorted({repos.home(e)[0] or "shared" for e in task.edit}):  # sorted: two tasks never wait for each other
-        lane = open(WORK / f"{name}.lane", "w")
-        try:
-            fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            print(f"Waiting: another task is at work in {name}.", flush=True)
-            fcntl.flock(lane, fcntl.LOCK_EX)
-        lanes.append(lane)
-    return lanes
+    return [lock_lane(name) for name in sorted({repos.home(e)[0] or "shared" for e in task.edit})]  # sorted: two tasks never wait for each other
 
 
 def owner_of(task):
@@ -497,7 +499,12 @@ def climb(task, options, start):
             runner = replace(runner, budget=options.budget)
         print(f" {runner.tool} {runner.model}".rstrip(), flush=True)
         following = after(runner, records, task)
-        record, handoff = run_level(runner, task, handoff, min(SAME_TOOL, left) if following else left)
+        lane = lock_lane("gemma") if runner.level == 1 else None
+        try:
+            record, handoff = run_level(runner, task, handoff, min(SAME_TOOL, left) if following else left)
+        finally:
+            if lane:
+                lane.close()
         left -= max(record["tries"], 1)
         record["routed"] = why
         if record["stopped"] != "checks failed" or left <= 0:

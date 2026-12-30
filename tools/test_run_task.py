@@ -284,6 +284,26 @@ class RunTests(ToolTests):
         waiting.communicate(timeout=30)
         self.assertEqual(2, len(self.ledger()))
 
+    def test_only_one_gemma_runs_at_a_time_and_frees_its_lane_before_escalating(self):
+        lanes = self.repo / ".gemma"
+        lanes.mkdir(exist_ok=True)
+        with open(lanes / "gemma.lane", "w") as busy:
+            fcntl.flock(busy, fcntl.LOCK_EX)
+            self.fake("copilot", DONE + copilot_usage(100))
+            self.assertEqual(0, self.run_task("--level", "2", "--tool", "copilot").returncode)  # level 2 does not wait for Gemma
+
+            (self.repo / "a.py").write_text("start\n")
+            self.fake("cline", WRONG)
+            self.fake("agy", "import fcntl\nwith open('.gemma/gemma.lane', 'a') as f:\n    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\n" + DONE + agy_usage(100))
+            waiting = subprocess.Popen([sys.executable, TOOLS / "run_task.py", str(self.top / "task.md")],
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+            self.assertEqual("Free: shared\n", self.run_tool("run_tasks.py").stdout)
+            output = [waiting.stdout.readline() for _ in range(3)]
+            self.assertIn("Waiting: another task is at work in Gemma.", "".join(output))
+        out, err = waiting.communicate(timeout=30)
+        self.assertEqual(0, waiting.returncode, out + err)
+        self.assertEqual(["copilot", "gemma", "antigravity"], [r["tool"] for r in self.ledger()])
+
     def test_a_failed_task_only_stops_the_lane_of_its_own_repo(self):
         subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
         self.fake("cline", gemma_usage(100) + "name = 'UI/a.py' if 'UI/a.py' in prompt else 'a.py'\nPath(name).write_text('done' if name[0] == 'U' else 'wrong %d' % n)\n")

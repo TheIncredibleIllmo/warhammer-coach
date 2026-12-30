@@ -2,18 +2,27 @@
 
 Claude Code leads: it splits, writes contracts, reviews and commits. The others build. Nobody waits: every repo is a lane, and every lane has work (the owner's rules, 2026-12-30). The owner is asked only for the items at the end of this page.
 
-| Agent | Give it | Not this | Limits | Measured, 2026-12-30 |
-| :--- | :--- | :--- | :--- | :--- |
-| Claude Code (Opus) | Contracts, design, schema, rules of the game, changes across repos, reviews, git, and tasks that failed three times | What others can build | None by script, so it hands out first | |
-| Antigravity (Gemini) | UI features, slices, design pages, texts | Design decisions | 300K tokens, 15 minutes. Asks before a commit | 11 of 12 judged runs passed, about 1 minute each |
-| Copilot (GPT Terra 6.1, medium) | API slices with failing tests, texts | Drawings and layout: it cannot look at them | 60 credits a session, only `dotnet`, `npm run` and `vitest`, no web | 3 of 6 judged runs passed, about 2 minutes, 10 credits a run |
-| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens | One at a time, 32K window, 4 sessions of 10 minutes | 9 of 9 judged runs passed, 1 to 5 minutes, free |
-| Claude Sonnet | Stand-in for level 2 when neither of the two is installed | | As Antigravity | |
+| Agent | Give it | Not this | Limits |
+| :--- | :--- | :--- | :--- |
+| Claude Code (Opus) | Contracts, design, schema, rules of the game, changes across repos, reviews, git, and tasks the runner stops | What others can build | None by script, so it hands out first |
+| Antigravity (Gemini) | UI features, slices, design pages, texts | Design decisions | 300K tokens, 15 minutes. Asks before a commit |
+| Copilot (GPT Terra 6.1, medium) | API slices with failing tests, texts | Drawings and layout: it cannot look at them | 60 credits a session; shell commands: `dotnet build`, `dotnet test`, `npm run`, `npx vitest` |
+| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes |
+| Claude Sonnet | Stand-in for level 2 when neither of the two is installed, or when chosen | | As Antigravity |
 
-Too few runs to rank them. Copilot's numbers come from its first evening, and it got the harder API tasks. The runner decides by itself after 10 judged runs each. Live numbers: `tools/usage.py report`.
+`tools/usage.py report`, 2026-12-30:
+
+| Tool | Runs | Pass rate | Tokens per passed task, with cached | Average time |
+| :--- | ---: | ---: | ---: | ---: |
+| Antigravity | 20 | 94% | 278,617 | 57 s |
+| Copilot | 9 | 86% | 327,220 | 107 s |
+| Claude Opus as a subprocess | 6 | 50% | 345,543 | 38 s |
+| Gemma | 9 | 100% | 90,949 | 203 s |
+
+Fewer than 10 runs are too few to decide on, and each tool got different work. See [routing](token-control.md#levels-and-limits) for how the runner chooses.
 
 ## Three tries
-A task gets two tries with the first tool. The last one goes to another tool, because fresh eyes find more than a third look. Then Claude Code takes it over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
+A task gets at most three tries. Gemma gets at most two; if its checks still fail and a try remains, level 2 gets the rest. At level 2, if another Antigravity or Copilot is installed, the first tool gets at most two tries and the other gets the rest; otherwise the first can use all three. Level 3 stays with Opus. Interruption, or a level 2 or 3 run that hits its budget or writes nothing, stops early. Claude Code takes over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
 
 ## Lanes
 ```mermaid
@@ -33,7 +42,7 @@ flowchart LR
 | Two agents are free but only one repo is | Two tasks in one repo break each other's build. Give the second agent the shared repo or tests elsewhere |
 | No task is ready | Look in this order: open findings, missing tests, pages without a story, docs that are behind, the roadmap |
 
-`tools/run_tasks.py` runs different repos side by side and one repo in order, because two agents would break each other's build. When a task fails, only its own lane stops. A lock in `run_task.py` holds even when two people start tasks by hand.
+`tools/run_tasks.py` runs different repos side by side and one repo in order, because two agents would break each other's build. A task spanning repos joins their lanes. When a task fails, later tasks in its lane do not start. Locks in `run_task.py` also hold when tasks are started separately.
 
 ## Roles
 A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in three places: a task names one with `role:`, and Claude Code and Copilot read the same files as subagents (`.claude/agents`).
@@ -57,10 +66,12 @@ flowchart TB
   idea[Next item in roadmap.md] --> spec[Claude writes docs/specs/name.md]
   spec --> size{run_task.py:<br/>how big?}
   size -->|one file, no decisions| gemma[Gemma]
-  size -->|one slice or feature| agy[Antigravity or Copilot]
+  size -->|one slice or feature| agy[Level 2]
   size -->|crosses parts, or new design| claude[Claude Code]
-  gemma -->|checks fail| agy
-  agy -->|checks fail| other[The other one, once] -->|checks fail| claude
+  gemma -->|checks fail, tries remain| agy
+  gemma -->|no tries remain or interrupted| claude
+  agy -->|checks fail, other available and tries remain| other[The other tool] -->|checks fail| claude
+  agy -->|no other, or stopped early| claude
   other --> review
   agy --> review[Claude: review-slice]
   gemma --> review
@@ -71,7 +82,7 @@ flowchart TB
   push --> pr[Pull request, auto-merge on] --> gate[Pipeline, Copilot, conversations] --> main[main]
 ```
 
-The gate is drawn in [architecture.md](architecture.md). Claude Code answers Copilot: it fixes high and medium findings, replies to each one, and only then resolves the conversation.
+The gate is drawn in [architecture.md](architecture.md). Claude Code fixes high and medium findings, then uses `tools/answer.sh <repo> <pr> <comment> "<text>"` to reply and resolve. Use the first comment's ID in the conversation.
 
 ## Two agents at once
 Agents may share the folder, but never a file. `tools/claims.py` keeps track and the hooks enforce it.
@@ -90,9 +101,9 @@ flowchart TB
 | Situation | What happens |
 | :--- | :--- |
 | Two agents edit one file | The second is refused and told who has it |
-| A shell command names a claimed file and would change it | Refused |
-| Claude Code changes files with a script while tasks run | It claims them first: `tools/claims.py take <file>`. Unclaimed changes in the same repo count as strays: they are undone, with a copy in `.gemma/strays` |
-| `git stash`, `checkout`, `restore`, `reset`, `merge`, `pull` in a repo where another agent is working | Refused: they change everybody's files there. In other repos it is fine |
+| A recognized shell write command names a claimed file | Refused |
+| Claude Code changes files with a script while tasks run | It claims them first: `tools/claims.py take <file>`. Unclaimed changes made during a session in the same repo may be undone, with a copy in `.gemma/strays` |
+| `git stash`, `switch`, `checkout`, `restore`, `reset`, `merge`, `rebase`, `pull` in a repo where another agent is working | Refused when the command can change files there. If the repo cannot be determined, all other claims block it |
 | Someone, you included, changes a file an agent is working on | The agent must read it again before its next change |
 | A commit contains a file another agent is changing | Refused |
 | `run_task.py` gets a task whose files are in use | It does not start |
@@ -101,7 +112,7 @@ flowchart TB
 
 `tools/claims.py` lists who is changing what. For large parallel work still give each agent its own `git worktree`: claims stop two agents from overwriting a file, not from making changes that do not fit together. The build and tests at each commit catch those.
 
-Limits: any script that is started with the name of a claimed file is refused, even if it only reads it. A script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Cline ends its run when a step is refused; `run_task.py` then starts a new session.
+Limits: a recognized script command naming a claimed file is refused, even if it only reads it. A script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Without a session ID, both hooks use `<agent>:` as owner, and `claims.py take` uses `shell:<parent pid>`. All use `COACH_OWNER` when it is set. Cline ends its run when a step is refused; `run_task.py` can start another session.
 
 Tried for real on 2026-12-30: with a file held by Claude Code, Antigravity and Cline were each asked to change it. Both were refused and the file stayed as it was.
 
@@ -130,6 +141,8 @@ All logic is in `.agents/hooks/agent_hook.py`.
 | Log tokens at the end | yes | yes | `run_task.py` does it | `run_task.py` does it | no |
 
 Copilot reads the hooks of Claude Code in `.claude/settings.json`. Tried for real: it was refused a file that somebody else held.
+
+The guard refuses recognized force push, hard reset, force clean or add, commit with `--no-verify`, recursive force delete, Docker data deletion, database drop, secret files in commands or paths, and generated migration file paths. The commit hook also refuses staged data or secret files.
 
 These are guard rails, not security. Antigravity ignores a hook that crashes. Cline skips hooks in yolo mode, the default for `cline "prompt"`; `run_task.py` uses `--act`, which keeps them on.
 
