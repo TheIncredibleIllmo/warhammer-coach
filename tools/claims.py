@@ -32,7 +32,7 @@ KEEP_RELEASED = 60 * 60  # seconds to remember released files
 # Shell commands that can change a file they name, and git commands that can change any file.
 WRITES = re.compile(r"(?<![=\-\d&])>(?!&|\s*/dev/null)|\b(?:sed\s+-\w*i|tee|mv|cp|rm|truncate|patch|git\s+(?:apply|rm|mv))\b"
                     r"|(?<!\.)\b(?:python3?|node|ruby|perl|bash|sh)\s+(?!-m\s+(?:unittest|pytest)\b)\S")
-SWEEPS = re.compile(rf"\bgit\s+({agent_hook.GIT_OPTIONS})(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
+SWEEPS = re.compile(rf"\bgit\s+({agent_hook.GIT_OPTIONS})(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+(?:(?:-[\w]+|--[\w-]+)\s+)*-[bc]\b)|restore|reset|merge|rebase|pull)\b")
 
 
 @contextmanager
@@ -109,14 +109,14 @@ def swept(command, cwd):
         dirs = []
         for option in re.finditer(agent_hook.GIT_OPTION, match.group(1)):
             text = option.group(0)
-            if re.match(r"--(?:git-dir|work-tree)(?:=|\s)", text):
-                return None
             if text.startswith("-C"):
                 dirs.append(text[2:].lstrip())
+            elif not re.match(r"^(?:-c|--no-pager$|--paginate$|-[pPvh]$)", text):
+                return None
         if len(dirs) > 1:
             return None
         places.append(dirs[0] if dirs else ".")
-    if places and re.search(r"\b(?:cd|pushd)\b", command) or any(re.search(r"[$`'\"~*]", p) for p in places):
+    if places and re.search(r"\b(?:cd|pushd)\b", command) or any(not re.fullmatch(r"[\w./-]+", p) for p in places):
         return None
     found = set()
     for place in places:

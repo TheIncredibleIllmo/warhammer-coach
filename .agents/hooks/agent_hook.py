@@ -19,8 +19,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 START = r"(?:^|[;&|(\n]\s*)(?:sudo\s+)?"
 VALUE = r"""(?:"[^"]*"|'[^']*'|[^\s;&|]+)"""
-GIT_OPTION = (rf"(?:-[Cc]\s+{VALUE}|--(?:git-dir|work-tree|namespace|config-env|attr-source)(?:={VALUE}|\s+{VALUE})"
-              rf"|--[\w-]+(?:={VALUE})?|-[pPvh])")
+GIT_OPTION = (rf"(?:-[Cc]\s*{VALUE}|--(?:git-dir|work-tree|namespace|config-env|attr-source)(?:={VALUE}|\s+{VALUE})"
+              rf"|--[\w-]+(?:={VALUE})?|-[a-zA-Z])")
 GIT_OPTIONS = rf"(?:{GIT_OPTION}\s+)*"
 GIT = START + r"git\s+" + GIT_OPTIONS
 DENY = {
