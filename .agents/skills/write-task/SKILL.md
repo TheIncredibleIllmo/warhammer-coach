@@ -33,7 +33,7 @@ Every decision, made. Edge cases: empty, missing, broken.
 ```
 - `verify` must fail on a broken build: `build && test`, never `build | grep`.
 - A check that cannot see a drawing or a text does not judge it. Say in the task what you will look at.
-- Try the check on the empty work first: it has to fail for the right reason.
+- The runner tries `verify` on the untouched files first and prints the first line of its failure; look at that line to be sure it fails for the right reason.
 - Nothing private in a task: names of files are fine, their content is not.
 
 ## Run

@@ -335,7 +335,7 @@ class RunTests(ToolTests):
             waiting = subprocess.Popen([sys.executable, TOOLS / "run_task.py", str(self.top / "task.md")],
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
             self.assertEqual("Free: shared\n", self.run_tool("run_tasks.py").stdout)
-            output = [waiting.stdout.readline() for _ in range(3)]
+            output = [waiting.stdout.readline() for _ in range(4)]
             self.assertIn("Waiting: another task is at work in Gemma.", "".join(output))
         out, err = waiting.communicate(timeout=30)
         self.assertEqual(0, waiting.returncode, out + err)
@@ -415,6 +415,7 @@ class RunTests(ToolTests):
     def test_an_old_usage_file_is_never_counted_again(self):
         self.fake("copilot", DONE + copilot_usage(900))
         self.run_task("--tool", "copilot")
+        (self.repo / "a.py").write_text("start\n")
         self.fake("copilot", "Path('a.py').write_text('done again')\n")  # stopped before it could report
         self.run_task("--tool", "copilot")
 
@@ -541,6 +542,7 @@ class RunTests(ToolTests):
             for tool in ("copilot", "antigravity"):
                 self.write_runs(10, True, tool=tool, level=2, role=role, tokens_in=100 if tool == cheap else 500)
         for role, tool, body in (("tester", "copilot", copilot_usage(9)), ("implementer", "antigravity", agy_usage(9))):
+            (self.repo / "a.py").write_text("start\n")
             self.fake("copilot" if tool == "copilot" else "agy", f"Path('a.py').write_text('done {role}')\n" + body)
             self.run_task("--level", "2", task=TASK.replace("edit:", f"role: {role}\nedit:", 1))
 
@@ -623,6 +625,55 @@ class RunTests(ToolTests):
         for runs, level in ((9, "level 1"), (10, "level 2, gemma passes only 0%")):
             self.write_runs(runs, passed=False)
             self.assertIn(level, self.run_task("--check-only").stdout)
+
+    def test_a_check_that_passes_before_work_does_not_start(self):
+        (self.repo / "a.py").write_text("done\n")
+        result = self.run_task()
+
+        self.assertEqual(2, result.returncode)
+        self.assertIn("Not started. The check passes before any work is done, so it proves nothing.", result.stderr)
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "cline.count").exists())
+
+    def test_a_check_that_cannot_run_does_not_start(self):
+        script = self.repo / "noexec.sh"
+        script.write_text("#!/bin/sh\necho hi\n")
+        script.chmod(0o644)
+        for verify, needle in (
+            ("nonexistent-check-cmd-xyz", "nonexistent-check-cmd-xyz"),
+            ("./noexec.sh", "noexec.sh"),
+            ("if then", "syntax error"),
+        ):
+            with self.subTest(verify):
+                result = self.run_task(task=TASK.replace("grep -q done a.py", verify))
+                self.assertEqual(2, result.returncode)
+                self.assertIn("Not started.", result.stderr)
+                self.assertIn(needle, result.stderr.lower())
+        self.assertEqual([], self.ledger())
+
+    def test_a_failing_first_check_prints_its_first_line_and_starts(self):
+        self.fake("cline", DONE + gemma_usage(100))
+        long_line = "fail-" + "x" * 200
+        verify = f"grep -q done a.py || {{ printf '%s\\nsecond line\\n' {long_line}; exit 1; }}"
+        result = self.run_task(task=TASK.replace("grep -q done a.py", verify))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        prefix = "The check fails now, as it should: "
+        lines = [line for line in result.stdout.splitlines() if line.startswith(prefix)]
+        self.assertEqual(1, len(lines))
+        shown = lines[0][len(prefix):]
+        self.assertEqual(160, len(shown))
+        self.assertNotIn("second line", shown)
+        self.assertEqual(1, len(self.ledger()))
+
+    def test_no_first_check_skips_the_check_on_untouched_files(self):
+        (self.repo / "a.py").write_text("done\n")
+        self.fake("cline", "Path('a.py').write_text('done again')\n" + gemma_usage(100))
+        result = self.run_task("--no-first-check")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("The check fails now", result.stdout)
+        self.assertEqual(1, len(self.ledger()))
 
 
 class UsageTests(ToolTests):

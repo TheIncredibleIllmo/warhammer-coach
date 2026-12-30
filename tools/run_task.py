@@ -494,6 +494,21 @@ def write_handoff(task, session, failure):
 NO_CHANGE = "No file was changed."
 
 
+def first_check(task):
+    """Run verify once before any session starts. Stop with exit 2 if it passes or cannot run."""
+    result = subprocess.run(task.verify, shell=True, cwd=ROOT, capture_output=True, text=True)
+    if result.returncode == 0:
+        print("Not started. The check passes before any work is done, so it proves nothing.", file=sys.stderr)
+        sys.exit(2)
+    output = (result.stdout + result.stderr).strip()
+    if result.returncode in (126, 127) or "syntax error" in result.stderr.lower():
+        head = "\n".join(output.splitlines()[:5])
+        print(f"Not started. The check cannot run (exit {result.returncode})." + (f"\n{head}" if head else ""), file=sys.stderr)
+        sys.exit(2)
+    reason = failures_only(output) or output or "no output"
+    print(f"The check fails now, as it should: {reason.splitlines()[0][:160]}", flush=True)
+
+
 def check(task, original):
     """Return what failed, or an empty string."""
     if snapshot(task) == original:
@@ -628,6 +643,7 @@ def main():
     parser.add_argument("--window", type=int, default=ROTATE_AT, help="Gemma: start a new session at this size")
     parser.add_argument("--budget", type=int, help="levels 2 and 3: stop at this many fresh tokens")
     parser.add_argument("--check-only", action="store_true", help="only show where the task would go")
+    parser.add_argument("--no-first-check", action="store_true", help="skip the check on the untouched files")
     options = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
 
@@ -642,6 +658,8 @@ def main():
     lanes = wait_for_lane(task)  # held until the end
     claim(task)
     try:
+        if not options.no_first_check:
+            first_check(task)
         record, handoff = climb(task, options, (level, why))
     finally:
         claims.release(owner_of(task))
