@@ -7,11 +7,12 @@ from concurrent.futures import ThreadPoolExecutor
 import repos
 
 
+# GitHub charges for every conversation that could come back: 100 pull requests would use up the hourly limit in ten runs.
 QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     name
-    pullRequests(first: 100, states: OPEN) {
+    pullRequests(first: 10, states: OPEN) {
       pageInfo { hasNextPage }
       nodes {
         number headRefName mergeable autoMergeRequest { enabledAt }
@@ -125,7 +126,7 @@ def read_repo(folder):
             raise ValueError("GitHub returned a GraphQL error")
         pull_requests = response["data"]["repository"]["pullRequests"]
         if pull_requests["pageInfo"]["hasNextPage"]:
-            raise ValueError("more than 100 open pull requests")
+            raise ValueError("more than 10 open pull requests")
         return [render(name, pr) for pr in pull_requests["nodes"]], None
     except FileNotFoundError:
         reason = "gh is not installed"
