@@ -30,6 +30,14 @@ def agy_usage(size):
                 "step_update": {"step_index": 1, "usage": {"input_tokens": size, "output_tokens": 5, "cache_read_tokens": 7}}})
 
 
+def copilot_usage(size, credits=2):
+    """Copilot reports its tokens in a file at the end, not in its live output."""
+    model = {"usage": {"inputTokens": size + 7, "cacheReadTokens": 7, "cacheWriteTokens": size, "outputTokens": 5}}
+    report = {"totalNanoAiu": credits * 10**9, "modelMetrics": {"terra": model}}
+    return say({"type": "session.start", "data": {"sessionId": "s1"}}) + \
+        f"Path(sys.argv[sys.argv.index('--usage-output-file') + 1]).write_text(json.dumps({report!r}))\n"
+
+
 class ToolTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -47,7 +55,7 @@ class ToolTests(unittest.TestCase):
         self.env = {**os.environ, "COACH_ROOT": str(self.repo), "COACH_HOME": str(self.home)}
         for name in ("COACH_SCRIPTED", "COACH_OWNER", "CLAUDE_CODE_SESSION_ID"):
             self.env.pop(name, None)
-        for tool in ("cline", "agy", "claude"):
+        for tool in ("cline", "agy", "claude", "copilot"):
             self.fake(tool, "sys.exit('not expected')\n")
 
     def fake(self, tool, body):
@@ -67,11 +75,12 @@ class ToolTests(unittest.TestCase):
         file = self.repo / ".usage/runs.jsonl"
         return [json.loads(line) for line in file.read_text().splitlines()] if file.exists() else []
 
-    def write_runs(self, count, passed):
+    def write_runs(self, count, passed, **changes):
         base = {"at": "2026-12-29T00:00:00+00:00", "kind": "scripted", "tool": "gemma", "model": "m", "task": "t", "level": 1, "tokens_in": 100,
                 "tokens_cached": 0, "tokens_out": 10, "seconds": 5, "sessions": 1, "session_ids": [], "passed": passed, "stopped": "", "escalated_to": None}
         (self.repo / ".usage").mkdir(exist_ok=True)
-        (self.repo / ".usage/runs.jsonl").write_text("".join(json.dumps({**base, "id": str(n)}) + "\n" for n in range(count)))
+        with (self.repo / ".usage/runs.jsonl").open("a") as file:
+            file.writelines(json.dumps({**base, "id": f"{changes}{n}", **changes}) + "\n" for n in range(count))
 
 
 class RunTests(ToolTests):
@@ -256,6 +265,50 @@ class RunTests(ToolTests):
         self.run_task()
 
         self.assertEqual(before, (self.repo / "c.py").read_text())
+
+    def test_copilot_works_from_the_same_task_and_is_logged(self):
+        self.fake("copilot", "assert 'SECRET-PROMPT' in prompt and os.environ['COACH_SCRIPTED']\n" + DONE + copilot_usage(900))
+        result = self.run_task("--tool", "copilot")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        run = self.ledger()[0]
+        self.assertEqual(("copilot", "terra", 2, 900, 7, 5, 2, ["s1"], True),
+                         tuple(run[k] for k in ("tool", "model", "level", "tokens_in", "tokens_cached", "tokens_out", "credits", "session_ids", "passed")))
+
+    def test_an_old_usage_file_is_never_counted_again(self):
+        self.fake("copilot", DONE + copilot_usage(900))
+        self.run_task("--tool", "copilot")
+        self.fake("copilot", "Path('a.py').write_text('done again')\n")  # stopped before it could report
+        self.run_task("--tool", "copilot")
+
+        self.assertEqual([900, 0], [run["tokens_in"] for run in self.ledger()])
+
+    def test_level_two_first_tries_the_tool_it_knows_least_about(self):
+        self.write_runs(1, True, tool="antigravity", level=2)
+        self.fake("copilot", DONE + copilot_usage(900))
+        self.run_task("--level", "2")
+
+        self.assertEqual("copilot", self.ledger()[-1]["tool"])
+
+    def test_level_two_learns_who_is_best_for_each_role(self):
+        for role, cheap in (("tester", "copilot"), ("implementer", "antigravity")):
+            self.role(role)
+            for tool in ("copilot", "antigravity"):
+                self.write_runs(10, True, tool=tool, level=2, role=role, tokens_in=100 if tool == cheap else 500)
+        for role, tool, body in (("tester", "copilot", copilot_usage(9)), ("implementer", "antigravity", agy_usage(9))):
+            self.fake("copilot" if tool == "copilot" else "agy", f"Path('a.py').write_text('done {role}')\n" + body)
+            self.run_task("--level", "2", task=TASK.replace("edit:", f"role: {role}\nedit:", 1))
+
+            self.assertEqual((role, tool), (self.ledger()[-1]["role"], self.ledger()[-1]["tool"]))
+
+    def test_headers_can_be_read_by_every_tool(self):
+        """A colon and a space inside a value breaks YAML, and then Copilot leaves the whole skill out."""
+        files = [*(TOOLS.parent / ".agents/skills").glob("*/SKILL.md"), *(TOOLS.parent / ".agents/roles").glob("*.md")]
+        self.assertGreater(len(files), 10)
+        for file in files:
+            for line in file.read_text().split("---\n")[1].splitlines():
+                value = line.partition(": ")[2]
+                self.assertTrue(value.startswith('"') or ": " not in value, f"{file.name}: {line}")
 
     def role(self, name, head="", body="You test."):
         file = self.repo / f".agents/roles/{name}.md"

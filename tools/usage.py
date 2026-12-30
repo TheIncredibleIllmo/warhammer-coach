@@ -127,8 +127,8 @@ def session_records(tool, session, path):
 
 
 def record_session(tool, event):
-    if os.environ.get("COACH_SCRIPTED"):
-        return  # run_task.py logs its own runs
+    if os.environ.get("COACH_SCRIPTED") or os.environ.get("COPILOT_CLI"):
+        return  # run_task.py logs its own runs, and Copilot in a terminal keeps no transcript we can read
     session = event.get("session_id") or event.get("conversationId")
     path = Path(event.get("transcript_path") or event.get("transcriptPath") or "")
     if session and path.is_file():
@@ -212,7 +212,7 @@ def table(head, rows):
 def advice(records):
     """What the numbers say about where tasks should start. run_task.py follows the same rules."""
     lines = []
-    for tool in ("gemma", "antigravity", "claude"):
+    for tool in ("gemma", "antigravity", "copilot", "claude"):
         runs = judged(scripted_runs(records, tool))[-20:]
         if len(runs) < ENOUGH_RUNS:
             lines.append(f"- {tool}: {len(runs)} of {ENOUGH_RUNS} runs needed before the routing adapts.")
@@ -229,11 +229,13 @@ def report(records):
     for (tool, model), runs in group(scripted):
         count, rate, cost, average = summary(runs)
         with_cached = per_pass(runs, cached=True)
+        credits = [r["credits"] for r in runs if r.get("credits") is not None]
         task_rows.append((tool, model, count, rate, cost,
                           f"{with_cached:,.0f}" if with_cached is not None else "no pass yet",
                           total(runs, "tokens_in"), total(runs, "tokens_cached"),
                           total(runs, "tokens_out"), out_per_second(runs), average, total(runs, "sessions"),
-                          sum(bool(r.get("escalated_to")) for r in runs)))
+                          sum(bool(r.get("escalated_to")) for r in runs),
+                          f"{sum(credits):.2f}" if credits else "-"))
     role_rows = [(role, tool, *summary(runs))
                  for (role, tool), runs in group(scripted, lambda r: (r.get("role") or "none", r["tool"]))]
     session_rows = [(tool, model, len(runs), total(runs, "tokens_in"), total(runs, "tokens_cached"), total(runs, "tokens_out"))
@@ -242,7 +244,7 @@ def report(records):
     return "\n\n".join([
         "## Tasks",
         table(["Tool", "Model", "Runs", "Pass rate", "Tokens per passed task", "With cached", "In", "Cached", "Out",
-               "Out per second", "Average time", "Sessions", "Escalated"], task_rows)
+               "Out per second", "Average time", "Sessions", "Escalated", "Credits"], task_rows)
         if task_rows else "No scripted runs yet.",
         "Tokens per passed task counts in plus out of judged runs, failed ones included. "
         "Gemma's tool reports no cache, so compare tools by With cached. "

@@ -23,7 +23,7 @@ class HookTests(unittest.TestCase):
         for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/repos.py", "tools/trim.py"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_", "COPILOT_"))}
         for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
 
@@ -143,6 +143,17 @@ class CollisionTests(HookTests):
 
         self.assertEqual("deny", json.loads(agy.stdout)["decision"])
         self.assertTrue(json.loads(cline.stdout)["cancel"])
+
+    def test_copilot_is_not_taken_for_claude(self):
+        copilot = {"COPILOT_CLI": "1"}
+        commit = {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}
+        answer = lambda env: json.loads(self.hook("claude", "pre", event=commit, env=env).stdout)
+        self.assertEqual({}, answer({}))
+        self.assertEqual("ask", answer(copilot)["hookSpecificOutput"]["permissionDecision"])
+
+        edit = {"session_id": "s1", "tool_name": "Edit", "tool_input": {"input": "*** Update File: a.py\n"}}
+        self.assertEqual("", self.ask(edit, env=copilot))
+        self.assertIn("copilot:s1", self.ask(edit))
 
     def test_reading_claims_nothing_and_is_never_refused(self):
         self.write("a.md")

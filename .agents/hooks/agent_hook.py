@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""One hook for every agent: agent_hook.py <claude|agy|cline|git> <pre|post|stop|commit>."""
+"""One hook for every agent: agent_hook.py <claude|agy|cline|git> <pre|post|stop|commit>.
+
+Copilot reads .claude/settings.json and speaks the same format, so it arrives as "claude". COPILOT_CLI tells them apart.
+"""
 import json
 import os
 import re
@@ -26,6 +29,7 @@ DENY = {
     START + r"docker\s+(?:volume\s+(?:rm|prune)|system\s+prune|compose\s+down\b[^;&|\n]*\s-v)": "deleting Docker data",
     START + r"dotnet\s+ef\s+database\s+drop": "dropping the database",
 }
+CLAUDE_FORMAT = ("claude", "copilot")
 PUSH = GIT + r"push\b"
 COMMIT = GIT + r"commit\b"
 SECRET = re.compile(r"(?:^|[/\s])(?:\.env(?!\.example)(?:\.\w+)*|appsettings\.(?:\w+\.)*\w*Local\.json)(?=$|\s)", re.IGNORECASE)
@@ -36,7 +40,7 @@ DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic)$|(?:^|/)army-notes[^/]*\.json$"
 
 def tool_input(agent, event):
     """Return the tool call's arguments, whatever the agent calls them."""
-    if agent == "claude":
+    if agent in CLAUDE_FORMAT:
         return event.get("tool_input") or {}
     if agent == "agy":
         return (event.get("toolCall") or {}).get("args") or {}
@@ -139,7 +143,7 @@ def pre(agent, event):
         decision, reason = "deny", crash
     if not decision:
         return {}
-    if agent == "claude":
+    if agent in CLAUDE_FORMAT:
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                        "permissionDecision": decision,
                                        "permissionDecisionReason": reason}}
@@ -217,7 +221,7 @@ def stop(agent, event):
         return {}
     if others := claims.held(owner, others=True):
         failure += f"\nAnother agent is changing {', '.join(others)} right now. Leave failures there alone."
-    return {"decision": "block" if agent == "claude" else "continue", "reason": failure}
+    return {"decision": "block" if agent in CLAUDE_FORMAT else "continue", "reason": failure}
 
 
 def commit():
@@ -241,6 +245,8 @@ def commit():
 
 if __name__ == "__main__":
     agent, name = sys.argv[1], sys.argv[2]
+    if agent == "claude" and os.environ.get("COPILOT_CLI"):
+        agent = "copilot"
     if name == "commit":
         commit()
     else:

@@ -1,6 +1,6 @@
 ---
 name: write-tests
-description: Write xUnit v3 tests for the API: decks, validators, handlers and repositories. Use when adding or fixing tests in API/.
+description: "Write xUnit v3 tests for the API: decks, validators, handlers and repositories. Use when adding or fixing tests in API/."
 ---
 
 # API tests
