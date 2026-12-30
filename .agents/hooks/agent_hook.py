@@ -105,12 +105,21 @@ def judge(agent, args):
     return None, ""
 
 
+def event_paths(agent, event):
+    """Paths in the tool call, resolved from event['cwd'] when it is inside ROOT."""
+    cwd = event.get("cwd")
+    base = Path(cwd).resolve() if cwd and Path(cwd).is_absolute() else ROOT
+    if not base.is_relative_to(ROOT):
+        base = ROOT
+    return [str((base / p).resolve()) for p in paths(tool_input(agent, event))]
+
+
 def collision(agent, event):
     """Claim what this call will change. Return why it must not run, or an empty string."""
     import claims  # here, so the guard above works even if tools/ is broken
 
     args, owner = tool_input(agent, event), owner_of(agent, event)
-    files = [] if commands(args) or READS.search(tool_name(event)) else paths(args)
+    files = [] if commands(args) or READS.search(tool_name(event)) else event_paths(agent, event)
     if not files and not commands(args):
         return ""
     if os.environ.get("COACH_OWNER") and files:
@@ -143,8 +152,9 @@ def pre(agent, event):
 
 def post(agent, event):
     """Format the C# and UI files that were just edited."""
-    for name in paths(tool_input(agent, event)):
-        file = (ROOT / name).resolve()
+    files = event_paths(agent, event)
+    for name in files:
+        file = Path(name)
         if not file.is_file():
             continue
         if file.suffix == ".cs" and file.is_relative_to(API):
@@ -155,7 +165,7 @@ def post(agent, event):
                     quiet(["node_modules/.bin/biome", "check", "--write", str(file)], app)
     import claims
 
-    claims.settle(owner_of(agent, event), paths(tool_input(agent, event)))
+    claims.settle(owner_of(agent, event), files)
     return {}
 
 

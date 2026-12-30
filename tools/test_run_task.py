@@ -148,6 +148,27 @@ class RunTests(ToolTests):
         self.assertEqual("keep\n", (self.repo / "b.py").read_text())
         self.assertFalse((self.repo / "moved.py").exists())
 
+    def test_renaming_a_file_with_unsaved_work_leaves_nothing_staged(self):
+        (self.repo / "b.py").write_text("my unsaved work")
+        self.fake("cline", "import subprocess\nsubprocess.run(['git', 'mv', 'b.py', 'moved.py'])\n" + gemma_usage(100) + DONE)
+        self.run_task()
+
+        staged = subprocess.run(["git", "diff", "--cached", "--name-only"], cwd=self.repo, capture_output=True, text=True).stdout
+        self.assertEqual("", staged)
+        self.assertEqual("my unsaved work", (self.repo / "b.py").read_text())
+        self.assertFalse((self.repo / "moved.py").exists())
+
+    def test_broken_notes_about_finished_work_stop_nothing(self):
+        file = self.repo / ".gemma/released.json"
+        file.parent.mkdir(exist_ok=True)
+        for broken in ('{"b.py": {}}', '{"b.py": {"owner": "x", "at": "soon"}}', '{"b.py": 1}', "[]", "{"):
+            with self.subTest(broken):
+                (self.repo / "a.py").write_text("start\n")
+                file.write_text(broken)
+                self.fake("cline", gemma_usage(100) + DONE)
+                result = self.run_task()
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
     def test_other_files_are_put_back_in_every_repo(self):
         part = self.repo / "API"
         part.mkdir()

@@ -207,6 +207,20 @@ class CollisionTests(HookTests):
         self.assertIn("Outside this task", self.ask({**event, "tool_input": {"file_path": "docs/a.md"}}, env=task))
         self.assertIn("src is being changed by task:t:1", self.ask({**event, "tool_input": {"file_path": "src/b.ts"}}))
 
+    def test_a_path_is_read_from_the_folder_the_agent_works_in(self):
+        inside = {"tool_name": "Edit", "tool_input": {"file_path": "src/a.cs"}, "cwd": str(self.repo / "API")}
+        self.write("API/src/a.cs")
+
+        self.assertEqual("", self.ask({**inside, "session_id": "one"}))
+        self.assertIn("API/src/a.cs is being changed by claude:one", self.edit("two", "API/src/a.cs"))
+        self.assertEqual("", self.edit("two", "src/a.cs"))
+
+    def test_a_path_from_a_folder_elsewhere_is_read_from_the_shared_root(self):
+        event = {"tool_name": "Edit", "tool_input": {"file_path": "a.md"}, "cwd": "/elsewhere"}
+
+        self.assertEqual("", self.ask({**event, "session_id": "one"}))
+        self.assertIn("a.md is being changed by claude:one", self.edit("two", "a.md"))
+
     def test_files_outside_the_repository_are_not_claimed(self):
         event = {"tool_name": "Write", "tool_input": {"file_path": "/elsewhere/a.md"}}
 

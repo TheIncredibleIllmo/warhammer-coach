@@ -135,7 +135,13 @@ def load_released():
         released = json.loads(RELEASED.read_text())
     except (OSError, ValueError):
         return {}
-    return {name: r for name, r in released.items() if time.time() - r["at"] < KEEP_RELEASED}
+    if not isinstance(released, dict):
+        return {}
+    now = time.time()
+    return {name: r for name, r in released.items()
+            if isinstance(r, dict) and isinstance(r.get("owner"), str)
+            and isinstance(r.get("at"), (int, float)) and not isinstance(r.get("at"), bool)
+            and now - r["at"] < KEEP_RELEASED}
 
 
 def save_released(released):
