@@ -179,6 +179,22 @@ class CanaryTests(unittest.TestCase):
         self.assertIn("pinned: passed on try 1, 212 tokens,", result.stdout)
         self.assertFalse((self.work / "canary-pinned-antigravity").exists())
 
+    def test_the_shared_repo_is_the_one_that_runs_the_canary(self):
+        """The newest main on GitHub may not have the canary, or the tool, that is being tried."""
+        origin = self.top / "origin.git"
+        subprocess.run(["git", "clone", "-q", "--bare", str(self.repo), str(origin)], check=True)
+        subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=self.repo, check=True)
+        for name in ("one", "two"):
+            self.add_canary(name, head="setup: test -f new.txt\n")
+        (self.repo / "new.txt").write_text("not on GitHub yet\n")
+        commit_all(self.repo)
+        self.fake("agy", DONE + agy_usage(100))
+
+        result = self.run_tool("canaries.py", "run", "--tool", "antigravity")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["one", "two"], [line.split(":")[0] for line in result.stdout.splitlines()])
+
     def test_failing_setup_reports_could_not_start_and_writes_nothing_to_ledger(self):
         self.add_canary("broken", head="setup: printf 'boom first\\nsecond line\\n' >&2; exit 3\n")
 

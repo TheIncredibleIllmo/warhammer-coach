@@ -136,7 +136,7 @@ def add_workspace(args):
         cleanup(created, dest)
         raise
     warn_private(folders)
-    print(dest)
+    return dest
 
 
 def list_workspaces():
@@ -207,7 +207,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         actions = {
-            "add": lambda: add_workspace(args),
+            "add": lambda: print(add_workspace(args)),
             "list": list_workspaces,
             "remove": lambda: remove_workspace(args.name),
             "handover": lambda: handover_workspace(args.name, args.owner),

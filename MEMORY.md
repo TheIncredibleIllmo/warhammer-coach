@@ -5,7 +5,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 
 ## Collisions
 - A script changed files without a claim, and the runner put the old version back. Claim first: `tools/claims.py take <file>`.
-- While an agent changes `tools/run_task.py`, no other task can start. Change the runner in its own worktree, or when every lane is empty.
+- While an agent changes `tools/run_task.py`, no other task can start in that folder. Change it in a copy: `tools/workspace.py add`.
 - A command that switches or merges a branch is refused while an agent works in any repo it might touch. Run it alone, with `git -C <repo>`.
 - The local `main` was up to 20 commits old. Start a branch with `git switch --no-track -c <owner>/<topic> origin/main`, after a fetch.
 - A pipeline and the local app need the same ports. Before `tools/stack.sh e2e`, look whether a pipeline runs.

@@ -39,10 +39,26 @@ flowchart LR
 | :--- | :--- |
 | A session starts | `tools/run_tasks.py` shows the free repos. Hand out the stock first, then plan |
 | A task ends | Start the next one in that repo, then review |
-| Two agents are free but only one repo is | Two tasks in one repo break each other's build. Give the second agent the shared repo or tests elsewhere |
+| Two agents are free but only one repo is | Give each its own copy of the project, see below |
 | No task is ready | Look in this order: open findings, missing tests, pages without a story, docs that are behind, the roadmap |
 
 `tools/run_tasks.py` runs different repos side by side and one repo in order, because two agents would break each other's build. A task spanning repos joins their lanes. When a task fails, later tasks in its lane do not start. Locks in `run_task.py` also hold when tasks are started separately.
+
+## A copy per task
+Small tasks for different repos run in the project folder. Everything that takes longer, changes `tools/`, or shares a repo with other work gets its own copy:
+
+1. `tools/workspace.py add <topic> --agent <owner> --from claude/<batch>` makes git worktrees of all five repos next to the project, on branches `<owner>/<topic>`. It takes seconds.
+2. Start the task in there: `cd ../warhammer-coach-work/<topic> && tools/run_task.py docs/tasks/<topic>.md`. Commit the task file first: a copy only holds what is committed.
+3. Review and commit in the copy, then join the branch from the project folder: `git merge <owner>/<topic>`.
+4. `tools/workspace.py remove <topic>`. It refuses while something in there is saved nowhere else.
+
+All copies share one ledger, one list of agents without quota, and one lane for Gemma. Claims and the other lanes belong to each copy, so two agents never wait for each other's files. Tried for real on 2026-12-30: two Antigravity tasks in the same repo at the same time, joined without a conflict.
+
+## Drift and canaries
+- `tools/usage.py drift` compares the last 10 runs of each agent with everything before. An alarm means a first-try rate under 60%, or tokens per passed task more than doubled. Look at it before you split a job.
+- After an alarm, and after a change of model, tool or rules: `tools/canaries.py run --tool <agent>`, five [frozen tasks](canaries/README.md). The agent gets no other work until they pass.
+- Canaries pass but the alarm stays: the tasks are the problem. Make them smaller, name the exact patterns to copy, and look at what failed in the first tries.
+- Canaries fail too: the agent got worse. Undo the last change of rules or model, or route around it.
 
 ## Fresh sessions
 Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. The next session reads it first. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
@@ -113,7 +129,7 @@ flowchart TB
 | A scripted task edits outside its `edit` list | Refused. What still slips through is undone, except another agent's files |
 | An agent crashes | Its claims end after 30 minutes, or at once with `tools/claims.py release <file>` |
 
-`tools/claims.py` lists who is changing what. For large parallel work still give each agent its own `git worktree`: claims stop two agents from overwriting a file, not from making changes that do not fit together. The build and tests at each commit catch those.
+`tools/claims.py` lists who is changing what. For parallel work in one repo use [a copy per task](#a-copy-per-task): claims stop two agents from overwriting a file, not from making changes that do not fit together. The build and tests at each commit catch those.
 
 Limits: a recognized script command naming a claimed file is refused, even if it only reads it. A script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Without a session ID, both hooks use `<agent>:` as owner, and `claims.py take` uses `shell:<parent pid>`. All use `COACH_OWNER` when it is set. Cline ends its run when a step is refused; `run_task.py` can start another session.
 

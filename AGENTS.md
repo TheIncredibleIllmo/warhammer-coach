@@ -55,7 +55,8 @@ Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; 
 | Who is changing what | `tools/claims.py` |
 | Is every branch fit to work on? List finished ones | `tools/branches.py check`, `tools/branches.py clean` |
 | Give a task its own copy of the project | `tools/workspace.py add <topic> --agent <owner>`, `list`, `remove <topic>` |
-| Token report | `tools/usage.py report` |
+| Token report, and who got worse | `tools/usage.py report`, `tools/usage.py drift` |
+| Test an agent with five frozen tasks | `tools/canaries.py run --tool <agent>` |
 
 ## Skills: read the matching one first
 - API: `new-slice`, `ef-query`, `write-tests`

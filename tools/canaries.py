@@ -5,8 +5,6 @@
     tools/canaries.py report
 """
 import argparse
-import contextlib
-import io
 import os
 import subprocess
 import sys
@@ -48,10 +46,9 @@ def find_canaries(names, tool):
 
 def prepare_copy(fields, tool, name):
     at_list = [item.strip() for item in fields.get("at", "").split(",") if item.strip()]
-    args = SimpleNamespace(name=name, agent=OWNER[tool], base="", at=at_list)
-    with contextlib.redirect_stdout(io.StringIO()):
-        workspace.add_workspace(args)
-    return workspace.WORK / name
+    if not any(item.startswith("hub=") for item in at_list):
+        at_list.append("hub=HEAD")  # the tools, rules and canaries as they are here, not as they are on GitHub
+    return workspace.add_workspace(SimpleNamespace(name=name, agent=OWNER[tool], base="", at=at_list))
 
 
 def run_setup(dest, setup):

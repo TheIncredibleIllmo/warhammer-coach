@@ -25,7 +25,7 @@ flowchart LR
 | Split a goal into tasks, review, answer Copilot | Claude Code, started by the owner. Skills `write-task` and `answer-review` |
 
 ## Next steps
-1. **A worktree for each task.** Then one repo can hold more than one lane, and a failed task is thrown away whole. Today a pull request in review already gets one for its fixes.
+1. **A copy for each task.** Works since 2026-12-30, started by hand ([how](orchestration.md#a-copy-per-task)). Next: the runner makes and removes it by itself.
 2. **Findings become tasks.** A script turns open Copilot findings into task files. High and medium ones need a failing test first. Claude reviews the fix and answers.
 3. **Pictures in the check.** Screenshots of changed stories next to the last good ones. On 2026-12-30 a drawing with dice over half the table passed every check.
 4. **On a schedule.** Claude Code takes the next item of the roadmap, opens the pull request and writes the report.
