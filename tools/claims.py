@@ -23,7 +23,7 @@ STALE = 30 * 60  # seconds without a sign of life: the agent crashed or was clos
 
 # Shell commands that can change a file they name, and git commands that can change any file.
 WRITES = re.compile(r"(?<![=\-\d&])>(?!&|\s*/dev/null)|\b(?:sed\s+-\w*i|tee|mv|cp|rm|truncate|patch|git\s+(?:apply|rm|mv))\b"
-                    r"|\b(?:python3?|node)\s+(?:-\s|-c|-e|<<)")
+                    r"|(?<!\.)\b(?:python3?|node|ruby|perl|bash|sh)\s+(?!-m\b|--test\b)\S")
 SWEEPS = re.compile(r"\bgit(?:\s+-C\s+\S+)?\s+(?:stash(?!\s+(?:list|show))|(?:switch|checkout)(?!\s+-[bc]\b)|restore|reset|merge|rebase|pull)\b")
 
 

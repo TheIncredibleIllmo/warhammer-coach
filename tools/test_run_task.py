@@ -140,6 +140,19 @@ class RunTests(ToolTests):
         self.assertFalse((self.repo / "new.py").exists())
         self.assertEqual("broken", (self.repo / ".gemma/strays/new.py").read_text())
 
+    def test_other_files_are_put_back_in_every_repo(self):
+        part = self.repo / "API"
+        part.mkdir()
+        for name in ("a.py", "b.py"):
+            (part / name).write_text("start\n")
+        for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
+            subprocess.run(["git", *command], cwd=part, check=True)
+        self.fake("cline", "Path('API/a.py').write_text('done')\nPath('API/b.py').write_text('broken')\n" + gemma_usage(100))
+        result = self.run_task(task=TASK.replace("a.py", "API/a.py"))
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(("done", "start\n"), ((part / "a.py").read_text(), (part / "b.py").read_text()))
+
     def claims(self):
         file = self.repo / ".gemma/claims.json"
         return json.loads(file.read_text()) if file.exists() else {}

@@ -1,0 +1,30 @@
+# Spanish words
+
+Latin American Spanish (`es-419`), plain, with "tú". For everybody who writes a text the player reads.
+
+**Stays English,** because the player reads it in the English books: names of units, weapons, stratagems, detachments and missions, weapon abilities (Torrent, Blast, Rapid Fire, Assault, Deep Strike), and the letters M, T, SV, W, LD, OC, BS, WS, S, A, D, AP, CP, VP.
+
+| English | Spanish |
+| :--- | :--- |
+| Command, Movement, Shooting, Charge, Fight phase | fase de Mando, Movimiento, Disparo, Carga, Combate |
+| turn, battle round, match | turno, ronda de batalla, partida |
+| model, unit, squad | miniatura, unidad, escuadra |
+| opponent, enemy unit | rival, unidad enemiga |
+| hit, wound, save, damage | impacto (impactar), herida (herir), salvación, daño |
+| mortal wound | herida mortal |
+| Strength, Toughness | Fuerza, Resistencia |
+| Ballistic Skill, Weapon Skill | Habilidad de Proyectiles, Habilidad de Armas |
+| Save, invulnerable save | Salvación, salvación invulnerable |
+| Wounds, Leadership, Objective Control | Heridas, Liderazgo, Control de Objetivos |
+| battle-shocked, battle-shock roll | acobardada, tirada de acobardamiento |
+| advance, fall back, engaged | avanzar, retirarse, trabada en combate |
+| pile in, consolidate | acercarse, consolidar |
+| cover, in the open, ruin | cobertura, al descubierto, ruina |
+| objective, reserves | objetivo, reserva |
+| stratagem, Command Point | estratagema, Punto de Mando |
+| roll, die, re-roll | tirada (tirar), dado, volver a tirar |
+| lesson, card, drill | lección, carta, sesión |
+
+- "una unidad enemiga Iron Walker" avoids guessing the gender of a name.
+- These are our own translations, not the words of an official Spanish book.
+- Spanish is usually longer. An answer has at most 40 characters; a test checks it.

@@ -1,2 +1,3 @@
 #!/bin/sh
-exec python3 "$(git rev-parse --show-toplevel)/.agents/hooks/agent_hook.py" git commit
+# Shared by all five repos: the four inside this one point their core.hooksPath here.
+exec python3 "$(dirname "$0")/../.agents/hooks/agent_hook.py" git commit

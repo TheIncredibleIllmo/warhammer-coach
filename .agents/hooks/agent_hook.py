@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 API = ROOT / "API"
 UI = ROOT / "UI"
+E2E = ROOT / "e2e"
 sys.path.insert(0, str(ROOT / "tools"))
 
 START = r"(?:^|[;&|(\n]\s*)(?:sudo\s+)?"
@@ -148,8 +149,10 @@ def post(agent, event):
             continue
         if file.suffix == ".cs" and file.is_relative_to(API):
             quiet(["dotnet", "format", "whitespace", str(file.parent), "--folder", "--include", file.name], file.parent)
-        elif file.suffix in (".ts", ".tsx", ".css") and file.is_relative_to(UI):
-            quiet(["node_modules/.bin/biome", "check", "--write", str(file)], UI)
+        elif file.suffix in (".ts", ".tsx", ".css"):
+            for app in (UI, E2E):
+                if file.is_relative_to(app) and (app / "node_modules").is_dir():
+                    quiet(["node_modules/.bin/biome", "check", "--write", str(file)], app)
     import claims
 
     claims.settle(owner_of(agent, event), paths(tool_input(agent, event)))
@@ -172,21 +175,21 @@ def run_all(cwd, *commands):
 
 
 def verify(changed):
-    """Check only what changed: back end, UI and tools, side by side."""
+    """Check only what changed, in whichever repo, side by side."""
     jobs = []
     if re.search(r"API/.*\.(?:cs|csproj|props)$", changed, re.MULTILINE):
         jobs.append((API, ["dotnet", "build"], ["dotnet", "test", "--project", "tests/Api.UnitTests"]))
     # The API contract lives in API/openapi, so a new contract also re-checks the UI types.
     if re.search(r"(?:UI/.*\.(?:tsx?|css|json)|API/openapi/.*)$", changed, re.MULTILINE) and (UI / "node_modules").is_dir():
-        jobs.append((UI, ["npm", "run", "-s", "check"], ["npm", "run", "-s", "test:unit"]))
+        jobs.append((UI, ["npm", "run", "-s", "check"], ["npm", "run", "-s", "api:check"], ["npm", "run", "-s", "test:unit"]))
+    if re.search(r"e2e/.*\.(?:ts|json)$", changed, re.MULTILINE) and (E2E / "node_modules").is_dir():
+        jobs.append((E2E, ["npm", "run", "-s", "check"]))
+    if re.search(r"extractor/.*\.py$", changed, re.MULTILINE):
+        jobs.append((ROOT / "extractor", ["python3", "-m", "unittest", "discover", "tests"]))
     if re.search(r"(?:tools|\.agents/hooks)/.*\.py$", changed, re.MULTILINE):
         jobs.append((ROOT, ["python3", "-m", "unittest", "discover", "tools"]))
     with ThreadPoolExecutor() as pool:
         return "\n".join(filter(None, pool.map(lambda job: run_all(*job), jobs)))
-
-
-def git(*args):
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
 
 
 def stop(agent, event):
@@ -194,10 +197,11 @@ def stop(agent, event):
     if os.environ.get("COACH_SCRIPTED"):
         return {}  # run_task.py checks its own runs
     import claims
+    import repos
 
     owner = owner_of(agent, event)
     again = event.get("stop_hook_active") or event.get("continuationActive")
-    failure = "" if again else verify(git("status", "--porcelain", "-uall"))
+    failure = "" if again else verify("\n".join(repos.changed()))
     if not failure:
         claims.release(owner)
         return {}
@@ -207,8 +211,11 @@ def stop(agent, event):
 
 
 def commit():
-    staged = git("diff", "--cached", "--name-only", "--diff-filter=ACMR")
-    leaked = [f for f in staged.splitlines() if DATA.search(f) or SECRET.search(f)]
+    """Runs in the repo that is being committed: the shared one, or one of the four inside it."""
+    folder = Path.cwd().resolve().relative_to(ROOT)
+    listed = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"], capture_output=True, text=True).stdout
+    staged = [str(folder / name) for name in listed.splitlines()]
+    leaked = [f for f in staged if DATA.search(f) or SECRET.search(f)]
     if leaked:
         sys.exit("Refusing to commit data or secret files:\n" + "\n".join(leaked))
     import claims
@@ -216,9 +223,9 @@ def commit():
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     owner = os.environ.get("COACH_OWNER") or f"claude:{session[-12:]}"
     with claims.opened() as live:
-        if found := claims.taken(live, owner, staged.splitlines()):
+        if found := claims.taken(live, owner, staged):
             sys.exit(claims.refusal(found))
-    if failure := verify(staged):
+    if failure := verify("\n".join(staged)):
         sys.exit(failure)
 
 

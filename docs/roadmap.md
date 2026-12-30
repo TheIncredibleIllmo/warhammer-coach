@@ -9,6 +9,8 @@
 - Twelve guided lessons with the player's own units. They replaced the dice duel, which asked for a guess and explained nothing
 - Stratagems page: which to learn first, when to use them, and which units can
 - The player's list and datasheets, read from local files
+- English and Spanish, everywhere
+- Five repos, each with its pipeline and a merge gate
 - Token control: cheapest model first, budgets, a measured ledger
 
 ## Next, in order
@@ -21,5 +23,6 @@
 7. **Beside the table.** Phase checklist and trackers for real games.
 
 ## Later
+- Hosting. The pipelines stop at a package: it costs money and needs accounts first
 - 2000 points and Combat Patrol: see `product.md`
 - Phase 2: accounts and permissions, before anything leaves this computer

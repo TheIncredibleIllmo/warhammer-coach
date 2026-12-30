@@ -20,7 +20,7 @@ class HookTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.repo = Path(folder.name).resolve()
-        for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/trim.py"):
+        for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/repos.py", "tools/trim.py"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_"))}
@@ -63,6 +63,16 @@ class CommitTests(HookTests):
         for name in PUBLIC:
             with self.subTest(name):
                 self.assertEqual(0, self.commit_check(name).returncode)
+
+    def test_a_repo_inside_this_one_is_guarded_too(self):
+        part = self.repo / "API"
+        self.write("API/data/rules.txt")
+        for command in (["init", "-q"], ["add", "-f", "data/rules.txt"]):
+            subprocess.run(["git", *command], cwd=part, check=True)
+        result = subprocess.run([sys.executable, self.repo / ".agents/hooks/agent_hook.py", "git", "commit"], cwd=part,
+                                capture_output=True, text=True, env=self.env)
+
+        self.assertIn("API/data/rules.txt", result.stderr)
 
     def test_a_file_another_agent_is_changing_is_refused(self):
         self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}))
@@ -178,10 +188,11 @@ class CollisionTests(HookTests):
     def test_shell_commands_that_change_a_claimed_file_are_refused(self):
         self.edit("one", "docs/a.md")
         for command in ("sed -i '' s/a/b/ docs/a.md", "cd docs && echo x > a.md", "rm ./docs/a.md", f"cp b.md {self.repo}/docs/a.md",
+                        "python3 tools/rewrite.py docs/a.md", "python3 -c 'x' docs/a.md", "node fix.mjs docs/a.md", "bash fix.sh docs/a.md",
                         "git stash", "git checkout main", "git checkout -- docs/b.md", "git pull"):
             with self.subTest(command):
                 self.assertIn("docs/a.md is being changed", self.shell("two", command))
-        for command in ("cat docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
+        for command in ("cat docs/a.md", "python3 -m unittest docs/a.md", "node --test docs/a.md", "cat fix.sh docs/a.md", "grep x docs/a.md 2>&1", "echo x > docs/b.md", "git stash list", "git switch -c new", "git status"):
             with self.subTest(command):
                 self.assertEqual("", self.shell("two", command))
 

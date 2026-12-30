@@ -8,7 +8,7 @@ description: The look, wording and accessibility rules of the UI. Read before cr
 Dark and calm. The player reads this for an hour, often at night beside a table, so nothing shouts. How we teach: `docs/product.md`.
 
 ## Look
-- Tokens live in `UI/src/styles.css`. Use them and nothing else: no hex values, and the default Tailwind colours are switched off.
+- Tokens live in `UI/src/styles.css`. Use them and nothing else: no hex values, and the default Tailwind colors are switched off.
 
   | Token | For |
   | :--- | :--- |
@@ -22,15 +22,16 @@ Dark and calm. The player reads this for an hour, often at night beside a table,
 - `font-body` for all text. `font-gauge` (Barlow Condensed) only for numbers from a datasheet or a score.
 - Draw our own art (`Figure`). Never use Games Workshop logos, symbols, characters or artwork.
 
-## Colour-blind safe
+## Color-blind safe
 - `hit` is blue and `miss` is orange. Never pair red with green.
-- Never rely on colour alone: add a word, a mark and a different line style.
+- Never rely on color alone: add a word, a mark and a different line style.
 
 ## Motion
 - Only dice move, 350 ms. Cards may slide in for 200 ms. Nothing loops.
 - `MotionConfig reducedMotion="user"` covers Motion. CSS transitions need `motion-reduce`.
 
 ## Words
+- No text in a component: it goes in `src/i18n/en.ts` and `es.ts`. American English, Latin American Spanish with "tú" (`docs/spanish.md`). Spanish is longer, so check the layout in both.
 - Short and plain, for somebody who has never played. Explain a game word the first time it appears on a screen.
 - Buttons say what happens: "Next step", not "Continue".
 - Errors say what failed and what to do. No blame and no jokes.

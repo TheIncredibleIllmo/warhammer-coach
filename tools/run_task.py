@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import claims
+import repos
 import usage
 from trim import failures_only
 
@@ -145,14 +146,9 @@ def claim(task):
     os.environ["COACH_OWNER"] = owner_of(task)  # the hooks of the tools we start read this
 
 
-def git(*args):
-    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
-
-
 def changed_files():
     """Every file that differs from HEAD, with its content (None when deleted)."""
-    names = [line[3:].split(" -> ")[-1].strip('"') for line in git("status", "--porcelain", "-uall").splitlines()]
-    return {n: (ROOT / n).read_bytes() if (ROOT / n).is_file() else None for n in names}
+    return {n: (ROOT / n).read_bytes() if (ROOT / n).is_file() else None for n in repos.changed()}
 
 
 def allowed(name, task):
@@ -173,8 +169,8 @@ def undo_strays(before, task):
             kept.parent.mkdir(parents=True, exist_ok=True)
             kept.write_bytes(after[name])
         original = before.get(name)
-        if name not in before and git("ls-files", "--", name):
-            original = subprocess.run(["git", "show", f"HEAD:{name}"], cwd=ROOT, capture_output=True).stdout
+        if name not in before and repos.tracked([name]):
+            original = repos.committed(name)
         if original is None:
             file.unlink(missing_ok=True)
         else:
@@ -278,7 +274,7 @@ def build_prompt(task, runner, handoff):
     if runner.level == 1:
         scope += f"Read only that file and: {files}. Do not run builds or tests; that is done for you.\nStop as soon as the file is saved."
     else:
-        listing = "\n".join(git("ls-files", "--", *task.edit).splitlines()[:150])
+        listing = "\n".join(repos.tracked(task.edit)[:150])
         scope += (f"Start with: {files}. Read the matching project skill first and nothing you do not need. Do not search the web. "
                   "The checks run after you finish, so do not run the test suite. Use your file tools instead of shell commands. "
                   f"Finish with one sentence.\n\nFiles that exist now:\n{listing}")
@@ -287,7 +283,7 @@ def build_prompt(task, runner, handoff):
 
 def write_handoff(task, session, failure):
     """All the next session needs to know. Short on purpose."""
-    diff = git("diff", "HEAD", "--", *task.edit) or "\n".join(content(f) for f in task.edit)
+    diff = repos.diff(task.edit) or "\n".join(content(f) for f in task.edit)
     return "\n".join(filter(None, [
         f"\nA previous session worked on this and stopped: {session.ended}. Its changes are already saved.",
         f"What it did so far:\n{diff[:4000]}" if diff.strip() else "",

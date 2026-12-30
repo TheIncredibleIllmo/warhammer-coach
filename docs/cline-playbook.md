@@ -2,6 +2,8 @@
 
 `gemma4:12b` runs locally with a 32K token window. That window holds everything: Cline's own instructions, `AGENTS.md`, every file read, every answer. When it fills up the model forgets the task. So it never gets that far.
 
+How well it does: [gemma-report.md](gemma-report.md).
+
 ## The budget
 | Part | Tokens | How it is kept |
 | :--- | :-: | :--- |
@@ -53,6 +55,7 @@ What to create, which file to copy the pattern from, exact names and expected va
 - Give exact names, imports and values. If you would say "decide" or "improve", it is not a Gemma task.
 - `verify` is a command that fails when the work is wrong.
 - Passing checks is not enough. Gemma once wrote a test that could never fail: every example missed required fields. Give the exact shape of test data, and always review.
+- For a test, break the code on purpose in a few places and see whether it fails.
 
 ## When something goes wrong
 | Sign | Do |

@@ -9,6 +9,7 @@ description: Write or optimise EF Core queries, indexes and migrations for Postg
 - `AsNoTracking()` then `Select` into the DTO. Do not load entities to map them.
 - Filter and page in the database. Order by a unique key last so pages are stable.
 - Related data: project it. If you must `Include` two collections, use `AsSplitQuery()`.
+- Not found is a `Result` error, not null. Use `SingleOrDefaultAsync`, never `SingleAsync` or `FirstAsync`: they throw.
 - Existence: `AnyAsync`, not `CountAsync() > 0`.
 - Case-insensitive search: `EF.Functions.ILike`, escaping `%` and `_` from user input.
 

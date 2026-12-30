@@ -24,9 +24,12 @@ flowchart TB
   gemma --> review
   claude --> review
   review -->|findings| fix[Author fixes] --> review
-  review -->|clean| commit[Local commit, hooks check again]
+  review -->|clean| commit[Local commit in that repo, hooks check again]
   commit --> push{{Owner approves the push}}
+  push --> pr[Pull request, auto-merge on] --> gate[Pipeline, Copilot, conversations] --> main[main]
 ```
+
+The gate is drawn in [architecture.md](architecture.md). Claude Code answers Copilot: it fixes high and medium findings, replies to each one, and only then resolves the conversation.
 
 ## Two agents at once
 Agents may share the folder, but never a file. `tools/claims.py` keeps track and the hooks enforce it.
@@ -55,7 +58,7 @@ flowchart TB
 
 `tools/claims.py` lists who is changing what. For large parallel work still give each agent its own `git worktree`: claims stop two agents from overwriting a file, not from making changes that do not fit together. The build and tests at each commit catch those.
 
-Limits: a script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Cline ends its run when a step is refused; `run_task.py` then starts a new session.
+Limits: any script that is started with the name of a claimed file is refused, even if it only reads it. A script that changes files without naming them is only noticed afterwards. Subagents of one Claude session count as one owner. Cline ends its run when a step is refused; `run_task.py` then starts a new session.
 
 Tried for real on 2026-12-30: with a file held by Claude Code, Antigravity and Cline were each asked to change it. Both were refused and the file stayed as it was.
 
@@ -86,4 +89,4 @@ These are guard rails, not security. Antigravity ignores a hook that crashes. Cl
 ## What needs the owner
 - Pushing, because the repo is public.
 - Checking rule values that the local files do not cover.
-- Accounts, keys, spending or a system password.
+- Giving an app access to a repo, accounts, keys, spending or a system password.

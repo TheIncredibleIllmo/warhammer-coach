@@ -9,20 +9,21 @@ Learn Warhammer 40,000 (11th edition) from zero: guided lessons that take you th
 Needs Docker Desktop, the .NET 10 SDK, Node 24 and the [Aspire CLI](https://aspire.dev).
 
 ```bash
-git config core.hooksPath .githooks   # once
-(cd UI && npm install)                # once
+tools/setup.sh      # clones the four repos below into this folder; run it again to update them
 tools/stack.sh up
 ```
 
-Open http://localhost:5173. Your progress is kept in a local Docker volume.
+Open http://localhost:5173. Your progress is kept in a local Docker volume. The app speaks English and Spanish: it starts in the language of your browser, and Settings changes it.
 
 ## What is where
+This repo holds what the parts share. The code is in four repos of its own.
 
 | Folder | What |
 | :--- | :--- |
-| `API/` | .NET 10 back end: lessons, cards, spaced repetition, progress |
-| `UI/` | React app and Storybook |
-| `extractor/` | Python tools that turn your own rulebooks into local text |
+| `API/` | .NET 10 back end: lessons, cards, spaced repetition, progress. [Repo](https://github.com/TheIncredibleIllmo/warhammer-coach-api) |
+| `UI/` | React app and Storybook. [Repo](https://github.com/TheIncredibleIllmo/warhammer-coach-ui) |
+| `e2e/` | Playwright tests on the real app. [Repo](https://github.com/TheIncredibleIllmo/warhammer-coach-e2e) |
+| `extractor/` | Python tools that turn your own rulebooks into local text. [Repo](https://github.com/TheIncredibleIllmo/warhammer-coach-extractor) |
 | `tools/` | Start the stack, route tasks to models, report tokens |
 | `docs/` | Product rules, design, workflows, roadmap |
 | `.agents/` | Skills and hooks shared by Claude Code, Antigravity and Cline |

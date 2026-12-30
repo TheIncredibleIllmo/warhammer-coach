@@ -14,6 +14,40 @@ flowchart TB
   ollama[Ollama, gemma4:12b] -. next: ask a rule .-> api
 ```
 
+## Five repos, one folder
+`tools/setup.sh` clones the code into the shared repo, which ignores those folders. So one agent still sees everything, and each part has its own history, pull requests and pipeline.
+
+```mermaid
+flowchart LR
+  shared[warhammer-coach<br/>rules, skills, tools, docs] --- api[api] & ui[ui] & e2e[e2e] & ex[extractor]
+  api -->|openapi/Api.json| ui
+  api & ui -->|merged to main| e2e
+```
+
+## From a change to main
+```mermaid
+flowchart LR
+  pr[Pull request<br/>auto-merge on] --> pipe[Azure pipeline<br/>build, unit and integration tests]
+  pr --> cop[Copilot reviews<br/>the newest commit]
+  cop -->|findings| fix[Fix, answer, resolve] --> pr
+  pipe & cop --> ok{All green and every<br/>conversation resolved?}
+  ok -->|yes| main[main] --> pack[Pipeline builds a package]
+  main --> play[e2e pipeline plays the app]
+```
+
+| Pipeline | Does |
+| :--- | :--- |
+| `warhammer-coach-api-cd` | Build, unit tests, integration tests on PostgreSQL, contract is current |
+| `warhammer-coach-ui-cd` | Types, lint, unit tests, story tests in a browser, build |
+| `warhammer-coach-e2e-cd` | Starts the real app and plays it in both languages. Also after each merge in the API or the UI |
+| `warhammer-coach-extractor-cd` | Unit tests |
+
+- They run in Azure DevOps, project `colorly`, on the owner's own build agent, one at a time. When that computer is off, nothing merges.
+- `main` publishes a package and stops there: there is no hosting yet, and hosting costs money.
+- The Azure Pipelines app on GitHub needs access to each repo. Without it no pull request starts a pipeline, the check never arrives, and nothing merges.
+- GitHub cannot see how severe a finding is. So the rule is stricter than "high and medium": every conversation must be resolved.
+- The pipelines run code from pull requests, so no secrets or deployment steps belong in them. Builds of forks are off.
+
 ## Answering a card
 ```mermaid
 sequenceDiagram
@@ -35,6 +69,7 @@ The question is sent without its answer, so the UI cannot get it wrong or leak i
 ## Decisions
 | Choice | Reason |
 | :--- | :--- |
-| OpenAPI file is the contract | The back end, the UI and three different agents can work apart; a mismatch fails `npm run check` |
+| OpenAPI file is the contract | The back end, the UI and three different agents can work apart; a mismatch fails `npm run api:check` at commit, and the end-to-end pipeline |
 | Cards live in code, progress in the database | Cards are reviewed and tested like code |
+| Texts of lessons in the API, texts of the app in the UI | Each side owns what it writes. `Accept-Language` keeps them in one language |
 | HTTP only, local only | No certificates to trust. Do not expose it to a network before auth exists |
