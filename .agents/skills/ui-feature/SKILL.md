@@ -5,7 +5,7 @@ description: Add or change a page or feature in the React app: route, server dat
 
 # UI feature
 
-Pattern: `UI/src/features/training/`.
+Patterns in `UI/src/features/`: `stratagems/` for a page that shows data, `lessons/` for steps, `training/` for a running drill.
 
 ## Where state lives
 | State | Tool | Example |

@@ -15,4 +15,4 @@ Pattern: `UI/src/components/AnswerOption.tsx` and `AnswerOption.stories.tsx`.
 
 - Stories use `preview.meta({ component })` and `meta.story({ args })`. Import `preview` with a relative path.
 - An accessibility violation fails the story. Fix the component; never switch the rule off.
-- Look for an existing component first: Button, AnswerOption, TapeMeasure, FactList, Field, Notice.
+- Look for an existing component first: Button, AnswerList, FactList, Figure, DieFace, ProgressBar, CoachTip, RuleRef, Field, Notice.

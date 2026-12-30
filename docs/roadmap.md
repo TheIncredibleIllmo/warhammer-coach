@@ -2,16 +2,19 @@
 
 ## Done
 - Agent setup: rulebook, skills, hooks, task runner
-- API: 72 cards in 5 skills, spaced repetition, progress, player settings
-- UI: home, drill, debrief, settings, Storybook, all test levels
+- API: 148 cards in 10 skills, spaced repetition, progress, player settings
+- UI: learning path, drills, settings, Storybook, all test levels
 - One command to run it all
-- Dice duel: guess how many wounds get through, then roll the whole attack
+- Rules check: everything we teach, checked against text, printed page and the official online version
+- Twelve guided lessons with the player's own units. They replaced the dice duel, which asked for a guess and explained nothing
+- Stratagems page: which to learn first, when to use them, and which units can
+- The player's list and datasheets, read from local files
 - Token control: cheapest model first, budgets, a measured ledger
 
 ## Next, in order
-1. **Import my units.** Read the local datasheets into PostgreSQL, so drills use the owner's real units. The files carry `CHECK` marks where a photo was hard to read: the player confirms those first.
-2. **Play a turn.** A guided turn on a small table: move, shoot, charge, fight, score.
-3. **Stratagem timing.** When to spend command points.
+1. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds, Lethal Hits. Until then the picker says which weapons are missing.
+2. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
+3. **Play a turn.** A guided turn on a small table: move, shoot, charge, fight, score.
 4. **Ask a rule.** Local search plus Ollama, always showing the source section.
 5. **Build 1000 points.** Army list with limits and a cheat sheet by phase.
 6. **Full 1000-point match.** Five guided rounds. The graduation game.

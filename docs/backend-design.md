@@ -21,6 +21,12 @@ API/
 | `GET /api/training/session` | `StartSession` |
 | `POST /api/training/answers` | `AnswerCard` |
 | `GET /api/training/progress` | `GetProgress` |
+| `GET /api/lessons`, `GET /api/lessons/{id}` | `ListLessons`, `GetLesson` |
+| `POST /api/lessons/{id}/finish` | `FinishLesson` |
+| `GET /api/stratagems` | `ListStratagems` |
+| `GET /api/army` | `GetArmy` |
+
+`GetLesson` builds the steps in code from the units on stage and rolls the dice itself, so every answer and result is computed. In lessons about attacks, `unit`, `weapon` and `target` choose who is on stage.
 
 ## Data
 ```mermaid
@@ -34,6 +40,7 @@ erDiagram
     int Xp
     int Streak
     int BestStreak
+    string[] LessonsDone
   }
   CardRecord {
     int PlayerId
@@ -53,6 +60,8 @@ erDiagram
 | Validation | FluentValidation in an endpoint filter | One standard `ValidationProblem` response |
 | Parameter limit | Reflection test, 3 at most | Holds for every agent |
 | Schema names | Prefixed with the slice name | Nested `Request` types overwrote each other in OpenAPI |
+| Army | Read from local text files on every request, never stored | The files hold game text that must not leave the owner's folder, and a corrected file counts at once |
+| Tests and e2e | `Army:Folder=no-folder` | They use the invented practice army, the same on every computer |
 | Player | One local row, id 1 | Phase 2 adds accounts; `CardRecord` already has `PlayerId` |
 
 ## Traps

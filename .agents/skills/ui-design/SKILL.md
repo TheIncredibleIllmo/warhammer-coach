@@ -5,30 +5,40 @@ description: The look, wording and accessibility rules of the UI. Read before cr
 
 # UI design
 
-The app looks like a hobby table: cutting mat, tape measure, bone dice, index cards. New screens use the same objects.
+Dark and calm. The player reads this for an hour, often at night beside a table, so nothing shouts. How we teach: `docs/product.md`.
 
 ## Look
-- Tokens live in `UI/src/styles.css`. Use them (`bg-mat`, `text-bone`, `bg-tape`). No hex values and no default Tailwind colours; they are switched off.
-- `tape` yellow means "act here" or "progress". One primary button per screen.
-- `font-gauge` (Barlow Condensed) for numbers, titles and buttons. `font-body` for sentences.
-- Questions are printed on a bone card. Results and errors sit on `mat-deep`.
-- Draw our own art. Never use Games Workshop logos, symbols, characters or artwork.
+- Tokens live in `UI/src/styles.css`. Use them and nothing else: no hex values, and the default Tailwind colours are switched off.
+
+  | Token | For |
+  | :--- | :--- |
+  | `page`, `panel`, `raised` | Background, a box on it, something marked inside a box |
+  | `line` | Borders |
+  | `bright`, `soft` | Main text, side text |
+  | `accent` | Act here, or you are here. Little of it: one filled button per screen |
+  | `hit`, `miss` | A result, always together with a word or a mark |
+
+- Boxes are flat: thin borders, no shadows, no patterns, no gradients.
+- `font-body` for all text. `font-gauge` (Barlow Condensed) only for numbers from a datasheet or a score.
+- Draw our own art (`Figure`). Never use Games Workshop logos, symbols, characters or artwork.
 
 ## Colour-blind safe
 - `hit` is blue and `miss` is orange. Never pair red with green.
-- Never rely on colour alone: add a word, an icon and a different line style.
+- Never rely on colour alone: add a word, a mark and a different line style.
 
 ## Motion
-- Use Motion for one clear moment per screen: the tape pulling out, the die tumbling, the card arriving.
-- 200 to 400 ms, except the tape. `MotionConfig reducedMotion="user"` already covers the app.
+- Only dice move, 350 ms. Cards may slide in for 200 ms. Nothing loops.
+- `MotionConfig reducedMotion="user"` covers Motion. CSS transitions need `motion-reduce`.
 
 ## Words
-- Short and plain. Buttons say what happens: "Next card", not "Continue".
+- Short and plain, for somebody who has never played. Explain a game word the first time it appears on a screen.
+- Buttons say what happens: "Next step", not "Continue".
 - Errors say what failed and what to do. No blame and no jokes.
-- Explain rules in our own words and give the section number. Never paste rulebook text.
+- Explain rules in our own words and name the section with `RuleRef`. Never paste rulebook text.
 
 ## Layout
 - Phone first: it must work at 390 px beside a gaming table. Touch targets are at least 44 px.
+- Tabs sit at the bottom on phones and at the top on wider screens.
 - Everything works with the keyboard and shows focus.
 
 ## Figma
