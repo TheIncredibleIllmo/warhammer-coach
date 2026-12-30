@@ -5,14 +5,14 @@ description: Add an API endpoint as a vertical slice with validator, repository 
 
 # New slice
 
-Pattern: `API/src/Api/Features/Units/ListUnits.cs` and `UnitRepository.cs`.
+Patterns in `API/src/Api/Features/`: `Players/SavePlayer.cs` (simple), `Training/AnswerCard.cs` (with logic).
 
-1. Create `Features/<Area>/<UseCase>.cs`: a static class with `Request`, `Response`, `Validator`, `Map`, `Handle`.
-2. `Handle` takes at most `(request, repository, ct)`. Use `[AsParameters]` for query or route values.
-3. Return `TypedResults` (`Ok`, `Created`, `NotFound`, `ValidationProblem`).
-4. Add `ValidationFilter<Request>` to the endpoint. Validator rules mirror database limits.
+1. Create `<Area>/<UseCase>.cs`: a static class with `Request`, `Response`, `Validator`, `Map` and `Handle`.
+2. `Handle` takes at most 3 parameters: `(request, repository, ct)`. If it needs more than one service, add a nested `Handler` class that gets them in its constructor, and use `(request, handler, ct)`.
+3. Use `[AsParameters]` for query and route values. Return `TypedResults`.
+4. Add `ValidationFilter<Request>`, `.ProducesValidationProblem()`, `.WithName("useCase")` and `.WithTags("Area")`.
 5. Add only the repository method this slice needs; follow `ef-query`.
-6. Register new repositories and call `Map` in `Program.cs`.
-7. Add tests with `write-tests`. Build and test.
+6. Register services and call `Map` in `Program.cs`.
+7. Test with `write-tests`. Building updates `API/openapi/Api.json`: then run `npm run api:types` in `UI/`.
 
-Do not add services, mappers or base classes between the handler and the repository.
+No mediator, mapper or base class.

@@ -12,3 +12,9 @@ build/
 bin/
 obj/
 TestResults/
+storybook-static/
+routeTree.gen.ts
+schema.d.ts
+package-lock.json
+mockServiceWorker.js
+.gemma/

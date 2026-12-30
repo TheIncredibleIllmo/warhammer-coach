@@ -1,33 +1,36 @@
 # warhammer-coach
 
-Local Warhammer 40,000 (11th edition) coach. `extractor/` is Python (done). `API/` is the .NET back end (phase 1). `UI/` is not started.
+Trains a new player for Warhammer 40,000 (11th edition), starting with 1000-point games. `API/` is .NET, `UI/` is React, `extractor/` is Python and turns the owner's rulebooks into local text.
 
-This file is the shared rulebook for Claude Code, Antigravity and Cline. Keep it short; put detail in skills.
+Shared rulebook for Claude Code, Antigravity and Cline. Keep it short; detail lives in skills and `docs/`.
 
 ## Always
-- The repo is public. Never add rules text, datasheets, photos or PDFs. They live in `~/Downloads/40k-core-rules-text`.
-- For rules or datasheet questions, use the `wh40k-rules` skill. Never answer from memory.
+- The repo is public. Never add rules text, datasheets, photos, PDFs or Games Workshop art. Game text stays in `~/Downloads/40k-core-rules-text`.
+- For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ.
+- Answers shown to the player are computed or checked in code, never decided by a language model.
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
 - Do only the task asked. If it needs a design decision not covered here, stop and ask.
 
-## Back end stack
-.NET 10, C#, PostgreSQL, EF Core 10, Minimal APIs, FluentValidation, xUnit v3, Aspire 17 (local Docker). No MediatR, no AutoMapper, no generic repository. Auth is phase 2: do not add it.
+## Code
+- At most 3 parameters per function or constructor; group the rest. Simple and readable beats clever. No abstraction without a second use.
+- **API:** .NET 10, Minimal APIs, vertical slices, FluentValidation, EF Core 10 on PostgreSQL, xUnit v3, Aspire 17. One small repository per area. No MediatR, AutoMapper or generic repository. No auth until phase 2.
+- **UI:** React 19, TypeScript, Vite, Tailwind 4, TanStack Router, Query and Form, Zod, Axios, Motion. Redux Toolkit only for a running game, Zustand only for device preferences. Storybook, Vitest, MSW, Playwright.
+- Colour never carries meaning alone, and never red against green.
 
-## Code rules
-- Vertical slices: `API/src/Api/Features/<Area>/<UseCase>.cs` holds request, response, validator, endpoint and handler.
-- At most 3 parameters per method or constructor, `CancellationToken` included. Group the rest in a record. Records are exempt. A test enforces this.
-- One repository interface per area, only with the methods its slices use. It returns DTOs for reads.
-- Read queries: `AsNoTracking`, project with `Select`, paginate with a stable order, no lazy loading, no N+1.
-- Async all the way and pass `CancellationToken`.
-- Simple and readable beats clever. No abstraction without a second use.
+## Commands
+| Do | Run |
+| :--- | :--- |
+| Start or stop everything | `tools/stack.sh up`, `tools/stack.sh down` |
+| Check the API (in `API/`) | `dotnet build`, `dotnet test --project tests/Api.UnitTests` |
+| Check the UI (in `UI/`) | `npm run check`, `npm test` |
+| UI without the API (in `UI/`) | `npm run dev:mock`, `npm run storybook` |
+| After an API contract change (in `UI/`) | `npm run api:types` |
+| End to end | `tools/stack.sh e2e` |
 
-## Commands (run inside `API/`)
-- Build: `dotnet build`
-- Unit tests: `dotnet test --project tests/Api.UnitTests`
-- Run locally (needs Docker Desktop running): `dotnet run --project src/AppHost`
-
-## Skills
-`scaffold-backend`, `new-slice`, `ef-query`, `write-tests`, `review-slice`, `wh40k-rules`. Read the matching one before starting.
+## Skills: read the matching one first
+- API: `new-slice`, `ef-query`, `write-tests`
+- UI: `ui-design`, `ui-component`, `ui-feature`, `ui-form`, `ui-tests`
+- Both: `training-card`, `review-slice`, `wh40k-rules`
 
 ## Done means
-Build has no warnings and unit tests pass. Report what you ran and what failed or was skipped.
+The checks above pass with no warnings. Say what you ran, and what failed or was skipped.

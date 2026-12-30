@@ -4,10 +4,12 @@ import json
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 API = ROOT / "API"
+UI = ROOT / "UI"
 
 START = r"(?:^|[;&|(\n]\s*)(?:sudo\s+)?"
 GIT = START + r"git(?:\s+-C\s+\S+)?\s+"
@@ -104,49 +106,64 @@ def pre(agent, event):
 
 
 def post(agent, event):
-    """Format the C# files that were just edited."""
+    """Format the C# and UI files that were just edited."""
     for name in paths(tool_input(agent, event)):
         file = (ROOT / name).resolve()
-        if file.suffix == ".cs" and file.is_file() and file.is_relative_to(API):
-            subprocess.run(["dotnet", "format", "whitespace", str(file.parent), "--folder", "--include", file.name],
-                           cwd=file.parent, capture_output=True, timeout=60)
+        if not file.is_file():
+            continue
+        if file.suffix == ".cs" and file.is_relative_to(API):
+            quiet(["dotnet", "format", "whitespace", str(file.parent), "--folder", "--include", file.name], file.parent)
+        elif file.suffix in (".ts", ".tsx", ".css") and file.is_relative_to(UI):
+            quiet(["node_modules/.bin/biome", "check", "--write", str(file)], UI)
     return {}
 
 
-def build_and_test():
-    """Return the failing output, or an empty string."""
-    for command in (["dotnet", "build"], ["dotnet", "test", "--project", "tests/Api.UnitTests"]):
-        result = subprocess.run(command, cwd=API, capture_output=True, text=True, timeout=280)
+def quiet(command, cwd):
+    subprocess.run(command, cwd=cwd, capture_output=True, timeout=60)
+
+
+def run_all(cwd, *commands):
+    """Run commands in order. Return the first failing output, or an empty string."""
+    for command in commands:
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=280)
         if result.returncode:
             return f"{' '.join(command)} failed:\n{(result.stdout + result.stderr)[-3000:]}"
     return ""
 
 
-def code_changed(*git_args):
-    out = subprocess.run(["git", *git_args], cwd=ROOT, capture_output=True, text=True).stdout
-    return bool(re.search(r"API/.*\.(?:cs|csproj|props)$", out, re.MULTILINE))
+def verify(changed):
+    """Check only what changed, back end and UI side by side."""
+    jobs = []
+    if re.search(r"API/.*\.(?:cs|csproj|props)$", changed, re.MULTILINE):
+        jobs.append((API, ["dotnet", "build"], ["dotnet", "test", "--project", "tests/Api.UnitTests"]))
+    # The API contract lives in API/openapi, so a new contract also re-checks the UI types.
+    if re.search(r"(?:UI/.*\.(?:tsx?|css|json)|API/openapi/.*)$", changed, re.MULTILINE) and (UI / "node_modules").is_dir():
+        jobs.append((UI, ["npm", "run", "-s", "check"], ["npm", "run", "-s", "test:unit"]))
+    with ThreadPoolExecutor() as pool:
+        return "\n".join(filter(None, pool.map(lambda job: run_all(*job), jobs)))
+
+
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
 
 
 def stop(agent, event):
     """Keep the agent working while the code it changed does not build or pass."""
-    again = event.get("stop_hook_active") or event.get("continuationActive")
-    if again or not any(API.glob("*.sln*")) or not code_changed("status", "--porcelain", "-uall"):
+    if event.get("stop_hook_active") or event.get("continuationActive"):
         return {}
-    failure = build_and_test()
+    failure = verify(git("status", "--porcelain", "-uall"))
     if not failure:
         return {}
     return {"decision": "block" if agent == "claude" else "continue", "reason": failure}
 
 
 def commit():
-    staged = subprocess.run(["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
-                            cwd=ROOT, capture_output=True, text=True).stdout.splitlines()
-    leaked = [f for f in staged if DATA.search(f)]
+    staged = git("diff", "--cached", "--name-only", "--diff-filter=ACMR")
+    leaked = [f for f in staged.splitlines() if DATA.search(f)]
     if leaked:
         sys.exit("Refusing to commit data or secret files:\n" + "\n".join(leaked))
-    if any(API.glob("*.sln*")) and code_changed("diff", "--cached", "--name-only"):
-        if failure := build_and_test():
-            sys.exit(failure)
+    if failure := verify(staged):
+        sys.exit(failure)
 
 
 if __name__ == "__main__":
