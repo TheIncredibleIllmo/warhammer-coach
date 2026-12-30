@@ -2,6 +2,7 @@
 """Token ledger for Claude Code, Antigravity and Gemma.
 
     tools/usage.py report            tokens per passed task, pass rate, escalations, routing advice
+    tools/usage.py drift             first-try rate and tokens per pass compared with earlier runs
     tools/usage.py reject <task>     the checks passed but review did not: count the last run as failed
     tools/usage.py void <task>       the check itself was wrong: do not judge the model on its failed runs
     tools/usage.py session <tool>    end-of-session hook, reads the hook's JSON from stdin
@@ -263,6 +264,54 @@ def report(records):
     ])
 
 
+def first_try_rate(runs):
+    return sum(bool(r["passed"]) and r.get("tries", r.get("sessions")) == 1 for r in runs) / len(runs)
+
+
+def format_tokens(runs):
+    if not runs:
+        return "-"
+    tokens = per_pass(runs, cached=True)
+    return f"{tokens:,.0f}" if tokens is not None else "no pass yet"
+
+
+def drift_state(recent, before):
+    if len(recent) < ENOUGH_RUNS:
+        return "too few runs", False
+    rate = first_try_rate(recent)
+    reasons = [f"first try {rate:.0%}"] if rate < 0.6 else []
+    if len(before) >= ENOUGH_RUNS:
+        recent_cost, before_cost = per_pass(recent, cached=True), per_pass(before, cached=True)
+        if recent_cost is not None and before_cost and recent_cost > 2 * before_cost:
+            reasons.append(f"tokens x{recent_cost / before_cost:.1f}")
+    return (f"alarm: {', '.join(reasons)}", True) if reasons else ("ok", False)
+
+
+def drift(records):
+    all_scripted = sorted(scripted_runs(records), key=lambda r: r["at"])
+    if not all_scripted:
+        return "No scripted runs yet.", False
+    rows, alarmed = [], False
+    for tool in ("gemma", "antigravity", "copilot", "claude"):
+        tool_runs = [r for r in all_scripted if r["tool"] == tool]
+        if not tool_runs:
+            continue
+        done = judged(tool_runs)
+        recent, before = done[-ENOUGH_RUNS:], done[:-ENOUGH_RUNS]
+        state, is_alarm = drift_state(recent, before)
+        alarmed = alarmed or is_alarm
+        rows.append((tool, len(done),
+                     f"{first_try_rate(recent):.0%}" if recent else "-",
+                     f"{first_try_rate(before):.0%}" if before else "-",
+                     format_tokens(recent), format_tokens(before), state))
+    wrong_all = sum(r.get("stopped") == "check was wrong" for r in all_scripted)
+    wrong_recent = sum(r.get("stopped") == "check was wrong" for r in all_scripted[-20:])
+    head = ["Tool", "Runs judged", "First try, last 10", "First try before",
+            "Tokens per pass, last 10", "Tokens per pass before", "State"]
+    line = f"Wrong checks: {wrong_recent} in the last 20 scripted runs, {wrong_all} in all."
+    return f"{table(head, rows)}\n\n{line}", alarmed
+
+
 def reject(task):
     runs = [r for r in scripted_runs(load()) if r["task"] == task and r["passed"]]
     if not runs:
@@ -291,6 +340,11 @@ def main():
     elif command == "report":
         sync()
         print(report(load()))
+    elif command == "drift":
+        text, alarmed = drift(load())
+        print(text)
+        if alarmed:
+            sys.exit(1)
     else:
         sys.exit(__doc__)
 
