@@ -7,8 +7,10 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 | Claude Code (Opus) | Contracts, design, schema, rules of the game, changes across repos, reviews, git, and tasks the runner stops | What others can build | None by script, so it hands out first |
 | Antigravity (Gemini) | UI features, slices, design pages, texts | Design decisions | 300K tokens, 15 minutes. Asks before a commit |
 | Codex (ChatGPT Plus) | API slices with failing tests, texts | Drawings and layout, until tried | 300K tokens, 15 minutes. Tokens are only known when a run ends |
-| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens. New files full of quotation marks | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes |
+| Local model (level 1) | To be decided by the benchmark | | |
 | Claude Sonnet | Stand-in for level 2 when neither of the two is installed, or when chosen | | As Antigravity |
+
+**The local model is being re-chosen** (2026-12-31): benchmarks are running on the Mac and the Windows PC. On the Windows PC, `qwen3.5:9b` replaced `mimo-v2.6:9b-q4_K_M` as the OpenCode default (`gemma4:12b` kept; see [local-model-eval.md](local-model-eval.md)). Final level 1 role and limits are written here when all results are in. Where this page still says Gemma, it means the level 1 model that `tools/run_task.py` runs today.
 
 `tools/usage.py report`, 2026-12-30:
 

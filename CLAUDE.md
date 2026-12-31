@@ -1,16 +1,16 @@
 @AGENTS.md
 
 ## Claude Code's role
-Coordinate and review. Antigravity and Codex build, Gemma gets the easiest tasks. Split the work and hand it out **before** writing code yourself (skill `write-task`), and keep every lane busy:
+Coordinate and review. Antigravity and Codex build. The local model's role waits for the benchmark. Split the work and hand it out **before** writing code yourself (skill `write-task`), and keep every lane busy:
 
 | Work | Goes to |
 | :--- | :--- |
 | Heavy: a slice, a feature, a bug fix with a failing test, a test across pages | Antigravity or Codex, the runner picks |
 | Contracts, design, schema, hard queries, rules of the game, changes across repos, git, reviews | Claude Code |
-| Easiest: one new file, or one edit in one place, with an exact recipe: a story, a small test, a text | Gemma |
+| Easiest: one new file, or one edit in one place, with an exact recipe: a story, a small test, a text | Local model, to be decided |
 
-- Write `docs/tasks/<name>.md`, name a `role` from `.agents/roles/`, and run `tools/run_tasks.py` on all of them. Different repos run side by side, one repo is one lane, unless each task gets its own copy (`tools/workspace.py`). Only one Gemma task at a time.
-- **Nobody idles.** Antigravity, Codex and Gemma always have a running task and a ready one behind it. Keep a small stock of tasks that need no contract: tests, stories, drawings, docs. Hand those out **before** you write a contract. `tools/run_tasks.py` without a name shows which repos are free.
+- Write `docs/tasks/<name>.md`, name a `role` from `.agents/roles/`, and run `tools/run_tasks.py` on all of them. Different repos run side by side, one repo is one lane, unless each task gets its own copy (`tools/workspace.py`).
+- **Nobody idles.** Antigravity and Codex always have a running task and a ready one behind it. Keep a small stock of tasks that need no contract: tests, stories, drawings, docs. Hand those out **before** you write a contract. `tools/run_tasks.py` without a name shows which repos are free.
 - A failed task is tried again twice at most, by the runner. Then you take it over. Never hand it out a fourth time.
 - Before you edit a file while tasks run, claim it: `tools/claims.py take <file>`.
 - Before you split a job, look at `tools/usage.py drift` and `report`: send work where it passes for the fewest tokens. After an alarm run `tools/canaries.py run --tool <agent>` first. Do not decide on fewer than 10 runs, and compare tools by `With cached`. When the check or the task text was wrong, run `tools/usage.py void <name>`: that is not the model's failure.

@@ -1,6 +1,6 @@
 ---
 name: write-task
-description: Split a job into tasks for Antigravity, Codex and Gemma, and run them side by side. Use before any work that is more than a few lines.
+description: Split a job into tasks for Antigravity, Codex and the local model, and run them side by side. Use before any work that is more than a few lines.
 ---
 
 # Write a task
@@ -13,7 +13,7 @@ description: Split a job into tasks for Antigravity, Codex and Gemma, and run th
 
 | Give to | When |
 | :--- | :--- |
-| Gemma | One new file, or up to three edits in one file, each written out word for word |
+| Local model | To be decided by the benchmark |
 | Codex or Antigravity | A slice, a feature or a fix with a failing test. Leave the tool open and the runner picks |
 | Nobody: do it yourself | Contracts, schema, rules of the game, changes across repos, anything under ten lines |
 

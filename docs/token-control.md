@@ -35,7 +35,7 @@ flowchart TB
 ## Levels and limits
 | Level | Tool | For | Limits |
 | :-: | :--- | :--- | :--- |
-| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 4 sessions, 10 minutes each |
+| 1 | Local model, being re-chosen (the runner still runs `gemma4:12b`) | To be decided | To be decided |
 | 2 | Antigravity, Codex, or Claude Sonnet | A slice or component from a spec | 3 sessions, 300K tokens, 15 minutes together |
 | 3 | Claude Opus | When the task, role or `--level` selects it | 3 sessions, 400K tokens, 20 minutes together |
 
