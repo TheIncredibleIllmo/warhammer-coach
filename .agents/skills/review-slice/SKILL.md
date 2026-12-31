@@ -26,7 +26,7 @@ Read `git diff` in the repo that changed (`git -C API diff`) and new files. Repo
 12. Look at the page yourself, at 390 px and in Spanish. No check sees a drawing that covers another.
 13. Meaning never carried by color alone. No text in a component.
 
-## Copilot's findings on a pull request
+## The reviewer's findings on a pull request
 See the `answer-review` skill.
 
 Finish with the results of the checks you ran.

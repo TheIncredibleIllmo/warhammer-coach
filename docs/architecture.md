@@ -28,7 +28,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   pr[Pull request<br/>auto-merge on] --> pipe[Azure pipeline<br/>build, unit and integration tests]
-  pr --> cop[Copilot reviews<br/>the newest commit]
+  pr --> cop[Review bot reads<br/>the newest commit]
   cop -->|findings| fix[Fix, answer, resolve] --> pr
   pipe & cop --> ok{All green and every<br/>conversation resolved?}
   ok -->|yes| main[main] --> pack[Pipeline builds a package]

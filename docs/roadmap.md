@@ -16,7 +16,7 @@
 - Units page: weapons and abilities in plain words, average damage, what can be swapped
 - [How to play this list](product.md#how-to-play-this-list): jobs and four checks
 - Own drawings for threat, reserves and pile-in
-- Agents side by side: Antigravity, Copilot and Gemma, one lane per repo
+- Agents side by side: Antigravity, Codex and Gemma, one lane per repo
 
 ## Next, in order
 0. **Play one turn.** The [guided turn](guided-turn/README.md), planned and next.
