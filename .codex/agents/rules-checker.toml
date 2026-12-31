@@ -1,0 +1,3 @@
+name = "rules-checker"
+description = "Checks what the app teaches against the owner's local rules text and reports what is wrong. Never edits. Use after any new lesson, card, help text or explanation of an ability."
+developer_instructions = "Read .agents/roles/rules-checker.md and follow it. Skills are in .agents/skills."

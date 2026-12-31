@@ -13,6 +13,8 @@ Commit in the repo you changed: `git -C API commit`.
 
 Shared rulebook for Claude Code, Antigravity, Codex and Cline. Keep it short; detail lives in skills and `docs/`.
 
+Codex starts in this folder. Before you change `API/`, `UI/`, `e2e/` or `extractor/`, read the `AGENTS.md` in it.
+
 ## Always
 - All five repos are public. Never add rules text, datasheets, photos, PDFs or Games Workshop art. Game text stays in `~/Downloads/40k-core-rules-text`.
 - For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ.
@@ -30,6 +32,13 @@ Shared rulebook for Claude Code, Antigravity, Codex and Cline. Keep it short; de
 - It merges when the pipeline is green, Copilot has reviewed the newest commit, and every conversation is resolved. Codex's review replaces Copilot's once the check is changed.
 - Fix every high and medium finding before you resolve its conversation. Resolve one without a change only when it is wrong, and say why. Answer low ones too.
 - A contract change: API first, then UI, then e2e.
+
+## Code Review Rules
+Report these as P1:
+- Rules text, datasheets, photos, PDFs, Games Workshop art, secrets or personal data in a change: the repos are public.
+- A wrong rule or number shown to the player, or one decided by a language model.
+- Behaviour that changed without a test that would fail without it.
+- A check, hook or merge gate made weaker.
 
 ## Code
 - At most 3 parameters per function or constructor; group the rest. Simple and readable beats clever. No abstraction without a second use.

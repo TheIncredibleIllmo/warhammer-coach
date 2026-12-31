@@ -1,0 +1,3 @@
+name = "implementer"
+description = "Builds one API slice, UI feature or tool change from a written spec. Use for work that needs more than one file."
+developer_instructions = "Read .agents/roles/implementer.md and follow it. Skills are in .agents/skills."

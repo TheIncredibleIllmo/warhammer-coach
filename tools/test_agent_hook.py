@@ -112,6 +112,41 @@ class CommitTests(HookTests):
         self.assertEqual(0, self.commit_check("notes.md", env={**copilot, "CLAUDE_CODE_SESSION_ID": "one"}).returncode)
 
 
+class CodexTests(HookTests):
+    """The events are shaped as Codex 0.180 really sends them: a patch arrives in `command`."""
+
+    def codex(self, tool, command, session="s1", env=None):
+        event = {"session_id": session, "tool_name": tool, "tool_input": {"command": command}}
+        result = self.hook("codex", "pre", event=event, env=env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return json.loads(result.stdout).get("hookSpecificOutput", {})
+
+    def test_a_patch_claims_its_files(self):
+        self.write("a.md")
+        self.assertEqual({}, self.codex("apply_patch", "*** Begin Patch\n*** Update File: a.md\n+x\n*** End Patch"))
+
+        self.assertIn("a.md is being changed by codex:s1", self.ask({"session_id": "two", "tool_name": "Edit", "tool_input": {"file_path": "a.md"}}))
+
+    def test_a_patch_is_refused_on_a_file_somebody_holds(self):
+        self.write("a.md")
+        self.assertEqual("", self.ask({"session_id": "two", "tool_name": "Edit", "tool_input": {"file_path": "a.md"}}))
+
+        for patch in ("*** Update File: a.md", "*** Delete File: a.md", "*** Update File: b.md\n*** Move to: a.md"):
+            with self.subTest(patch):
+                self.assertEqual("deny", self.codex("apply_patch", patch).get("permissionDecision"))
+
+    def test_words_in_a_patch_are_not_a_command(self):
+        self.assertEqual({}, self.codex("apply_patch", "*** Add File: a.md\n+Never run\nrm -rf /\ngit push --force"))
+
+    def test_a_patch_may_not_touch_a_secrets_file(self):
+        self.assertEqual("deny", self.codex("apply_patch", "*** Add File: .env\n+x").get("permissionDecision"))
+
+    def test_what_others_are_asked_about_is_refused_because_codex_cannot_ask(self):
+        for command in ("git push", "git commit -m x"):
+            with self.subTest(command):
+                self.assertEqual("deny", self.codex("Bash", command).get("permissionDecision"))
+
+
 class GuardTests(HookTests):
     def decision(self, command):
         return self.ask({"tool_name": "Bash", "tool_input": {"command": command}})
