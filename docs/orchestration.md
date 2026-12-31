@@ -32,7 +32,7 @@ Tested on the Mac on 2026-12-31, 12 runs each, four small Python tasks:
 
 Qwen3-Coder on Ollama was not run: with our model file, 1 of 10 first tool calls was read as one.
 
-On the gaming PC (RTX 3060, 12 GB) the choice is the same, Ollama with `gemma4:12b`, **not tested there yet**. Before Gemma moves: `ollama ps` shows 100% GPU and a context of 32768, and the canary passes.
+The gaming PC (RTX 3060, 12 GB) uses Ollama with Qwen3. This test did not cover it. Before the runner sends tasks there: tool calls work, `ollama ps` shows 100% GPU and a context of 32768, and at least 10 test tasks pass.
 
 ## Three tries
 A task gets at most three tries. Gemma gets at most two; if its checks still fail and a try remains, level 2 gets the rest. At level 2, if another Antigravity or Codex is installed, the first tool gets at most two tries and the other gets the rest; otherwise the first can use all three. Level 3 stays with Opus. Interruption, or a level 2 or 3 run that hits its budget or writes nothing, stops early. Claude Code takes over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
