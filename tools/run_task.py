@@ -215,6 +215,9 @@ def second_level(records, wanted=None, role=None):
         return {"claude": SONNET, "copilot": COPILOT, "antigravity": ANTIGRAVITY}[wanted]
     available = available_level2(set())
     if not available:
+        if any(r.tool in off and shutil.which(COMMANDS[r.tool][0]) for r in (ANTIGRAVITY, COPILOT)):
+            print("No level 2 tool left: quota is used up. Claude Code takes over.", flush=True)
+            return None
         return SONNET
     if len(available) == 1:
         return available[0]
