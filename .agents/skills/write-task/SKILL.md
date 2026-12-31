@@ -1,6 +1,6 @@
 ---
 name: write-task
-description: Split a job into tasks for Antigravity, Copilot and Gemma, and run them side by side. Use before any work that is more than a few lines.
+description: Split a job into tasks for Antigravity, Codex and Gemma, and run them side by side. Use before any work that is more than a few lines.
 ---
 
 # Write a task
@@ -14,7 +14,7 @@ description: Split a job into tasks for Antigravity, Copilot and Gemma, and run 
 | Give to | When |
 | :--- | :--- |
 | Gemma | One new file, or up to three edits in one file, each written out word for word |
-| Copilot or Antigravity | A slice, a feature or a fix with a failing test. Leave the tool open and the runner picks |
+| Codex or Antigravity | A slice, a feature or a fix with a failing test. Leave the tool open and the runner picks |
 | Nobody: do it yourself | Contracts, schema, rules of the game, changes across repos, anything under ten lines |
 
 Read `MEMORY.md` first: it lists the mistakes that cost a try.
@@ -40,7 +40,7 @@ Every decision, made. Edge cases: empty, missing, broken.
 - Nothing private in a task: names of files are fine, their content is not.
 
 ## Run
-Two tasks for one repo, or a change to `tools/`: give each its own copy, `docs/orchestration.md#a-copy-per-task`.
+Two tasks for one repo, or a change to `tools/`: `tools/run_tasks.py --copies`, see `docs/orchestration.md#a-copy-per-task`.
 
 `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md` in the background. Go on with something that touches other files, and claim those first with `tools/claims.py take <file>`.
 

@@ -26,6 +26,7 @@ This repo holds what the parts share. The code is in four repos of its own.
 | `extractor/` | Python tools that turn your own rulebooks into local text. [Repo](https://github.com/TheIncredibleIllmo/warhammer-coach-extractor) |
 | `tools/` | Start the stack, route tasks to models, report tokens |
 | `docs/` | Product rules, design, workflows, roadmap |
-| `.agents/` | Skills and hooks shared by Claude Code, Antigravity and Cline |
+| `.agents/` | Skills and hooks shared by Claude Code, Antigravity, Codex and Cline |
+| `.codex/` | Codex's settings, hooks and roles |
 
 Start reading at [docs/product.md](docs/product.md).

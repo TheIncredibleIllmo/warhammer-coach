@@ -11,13 +11,15 @@ Trains a new player for Warhammer 40,000 (11th edition), starting with 1000-poin
 
 Commit in the repo you changed: `git -C API commit`.
 
-Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; detail lives in skills and `docs/`.
+Shared rulebook for Claude Code, Antigravity, Codex and Cline. Keep it short; detail lives in skills and `docs/`.
+
+Codex starts in this folder. Before you change `API/`, `UI/`, `e2e/` or `extractor/`, read the `AGENTS.md` in it.
 
 ## Always
 - All five repos are public. Never add rules text, datasheets, photos, PDFs or Games Workshop art. Game text stays in `~/Downloads/40k-core-rules-text`.
 - For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ.
 - Answers shown to the player are computed or checked in code, never decided by a language model.
-- Branches are `<owner>/<topic>`: `claude/`, `agy/`, `copilot/`, `gemma/`. Start from the newest `origin/main`, never from a local `main` or a finished branch. Claude Code creates, joins and removes them; other agents stay on the branch they were given.
+- Branches are `<owner>/<topic>`: `claude/`, `agy/`, `codex/`, `gemma/`. Start from the newest `origin/main`, never from a local `main` or a finished branch. Claude Code creates, joins and removes them; other agents stay on the branch they were given.
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
 - Spend few tokens: read only what the task needs, load one skill, and search the web only when the repo has no answer.
 - Everything the player reads exists in English (USA) and Spanish (Latin America). Words: `docs/spanish.md`.
@@ -27,9 +29,16 @@ Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; 
 
 ## Pull requests
 - `main` only changes through a pull request. Auto-merge is on by default.
-- It merges when the pipeline is green, Copilot has reviewed the newest commit, and every conversation is resolved.
+- It merges when the pipeline is green, Claude has reviewed the newest commit (the `review` check), and every conversation is resolved.
 - Fix every high and medium finding before you resolve its conversation. Resolve one without a change only when it is wrong, and say why. Answer low ones too.
 - A contract change: API first, then UI, then e2e.
+
+## Code Review Rules
+Report these as P1:
+- Rules text, datasheets, photos, PDFs, Games Workshop art, secrets or personal data in a change: the repos are public.
+- A wrong rule or number shown to the player, or one decided by a language model.
+- Behaviour that changed without a test that would fail without it.
+- A check, hook or merge gate made weaker.
 
 ## Code
 - At most 3 parameters per function or constructor; group the rest. Simple and readable beats clever. No abstraction without a second use.
@@ -53,6 +62,7 @@ Shared rulebook for Claude Code, Antigravity, Copilot and Cline. Keep it short; 
 | Show open pull requests and findings | `python3 tools/prs.py` |
 | Answer and resolve a finding | `tools/answer.sh <repo> <pr> <comment> "<text>"` |
 | Who is changing what | `tools/claims.py` |
+| What did a crash or a closed session leave behind? | `tools/recover.py` |
 | Is every branch fit to work on? List finished ones | `tools/branches.py check`, `tools/branches.py clean` |
 | Give a task its own copy of the project | `tools/workspace.py add <topic> --agent <owner>`, `list`, `remove <topic>` |
 | Token report, and who got worse | `tools/usage.py report`, `tools/usage.py drift` |

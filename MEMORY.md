@@ -15,7 +15,11 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - 14 of 92 runs failed because the check was wrong, not the agent. The runner shows why the check fails on untouched code: read that line. Every limit in the check, such as a number of lines, also stands in the task text.
 - Every file that the check needs changed belongs in `edit:`.
 - Name exact words of the app only after looking them up in the code.
-- Gemma lost 9 minutes on two edits that Ollama could not parse: broken quotes in a new file full of mixed quotes. Give Gemma few quotes, and the first lines ready to copy.
+- Ollama cannot parse some of Gemma's edits when the new text is full of mixed quotes: six edits lost in two tasks. No such task for Gemma, and give it the first lines ready to copy.
+
+## Reporting
+- "The app runs" was said of an app that was stopped. Ask it first, then say it.
+- Something was offered as new that the app already had. Look in the code before you propose.
 
 ## Writing tests
 - Dice are random. A test that needs a certain result sets the seed, or repeats until it has one. The runner runs new tests five times; name the fast command in `repeat:`.
@@ -25,3 +29,5 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 ## Tools
 - "0 tokens" means that the agent never worked: look at its quota before you try again. Nobody buys more.
 - GitHub may refuse GraphQL while REST still answers. Ask rarely, and never in a loop.
+- Codex runs a command whose hook answers "ask": for Codex a guard must refuse. Its project hooks run only when trusted.
+- git add of a folder also takes editor swap files. Read the list of staged files before a commit.

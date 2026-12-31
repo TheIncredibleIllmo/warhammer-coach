@@ -14,7 +14,7 @@ from pathlib import Path
 
 import repos
 
-OWNERS = ("claude", "agy", "copilot", "gemma")
+OWNERS = ("claude", "agy", "codex", "copilot", "gemma")
 VALID_TOPIC = re.compile(r"[a-z0-9-]+")
 VALID_BRANCH = re.compile(rf"({'|'.join(OWNERS)})/[a-z0-9-]+")
 STATE_FILES = (

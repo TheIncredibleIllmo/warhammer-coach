@@ -102,21 +102,21 @@ class WorkspaceTests(unittest.TestCase):
         base_commit = git(api, "rev-parse", "HEAD")
         git(api, "switch", "main")
 
-        result = self.run_ws("add", "child", "--agent", "copilot", "--from", "claude/base")
+        result = self.run_ws("add", "child", "--agent", "codex", "--from", "claude/base")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(git(self.work / "child" / "API", "rev-parse", "HEAD"), base_commit)
-        self.assertEqual(git(self.work / "child" / "API", "branch", "--show-current"), "copilot/child")
+        self.assertEqual(git(self.work / "child" / "API", "branch", "--show-current"), "codex/child")
         # Repos without claude/base start from origin/main
         self.assertEqual(git(self.work / "child" / "UI", "rev-parse", "HEAD"), self.commits["UI"][1])
 
     def test_add_from_rejects_non_claude_or_old_branch(self):
         api = self.root / "API"
         git(api, "branch", "--no-track", "agy/base", "origin/main")
-        self.assertNotEqual(self.run_ws("add", "bad1", "--agent", "copilot", "--from", "agy/base").returncode, 0)
+        self.assertNotEqual(self.run_ws("add", "bad1", "--agent", "codex", "--from", "agy/base").returncode, 0)
 
         git(api, "branch", "--no-track", "claude/stale", "origin/main")
         self._push_remote_commit("API", "ahead")
-        res = self.run_ws("add", "bad2", "--agent", "copilot", "--from", "claude/stale")
+        res = self.run_ws("add", "bad2", "--agent", "codex", "--from", "claude/stale")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("API", res.stderr)
 
@@ -219,12 +219,12 @@ class WorkspaceTests(unittest.TestCase):
 
     def test_handover_renames_branches_of_copy(self):
         self.assertEqual(self.run_ws("add", "handoff", "--agent", "agy").returncode, 0)
-        result = self.run_ws("handover", "handoff", "copilot")
+        result = self.run_ws("handover", "handoff", "codex")
         self.assertEqual(result.returncode, 0, result.stderr)
         dest = self.work / "handoff"
         for rel in ("", "API", "UI", "e2e", "extractor"):
             wt = dest / rel if rel else dest
-            self.assertEqual(git(wt, "branch", "--show-current"), "copilot/handoff")
+            self.assertEqual(git(wt, "branch", "--show-current"), "codex/handoff")
             repo = self.root / rel if rel else self.root
             self.assertEqual(git(repo, "branch", "--list", "agy/handoff"), "")
 

@@ -36,12 +36,9 @@ def agy_usage(size):
     })
 
 
-def copilot_usage(size):
-    model = {"usage": {"inputTokens": size + 7, "cacheReadTokens": 7, "cacheWriteTokens": size, "outputTokens": 5}}
-    report = {"totalNanoAiu": 10**9, "modelMetrics": {"terra": model}}
-    return say({"type": "session.start", "data": {"sessionId": "s1"}}) + (
-        f"Path(sys.argv[sys.argv.index('--usage-output-file') + 1]).write_text(json.dumps({report!r}))\n"
-    )
+def codex_usage(size):
+    used = {"input_tokens": size + 7, "cached_input_tokens": 7, "output_tokens": 5}
+    return say({"type": "turn.completed", "usage": used})
 
 
 def commit_all(cwd, message="init"):
@@ -80,7 +77,7 @@ class CanaryTests(unittest.TestCase):
         self.env = {**os.environ, "COACH_ROOT": str(self.repo), "COACH_HOME": str(self.home)}
         for name in ("COACH_SCRIPTED", "COACH_OWNER", "CLAUDE_CODE_SESSION_ID"):
             self.env.pop(name, None)
-        for tool in ("cline", "agy", "claude", "copilot"):
+        for tool in ("cline", "agy", "claude", "codex"):
             self.fake(tool, "sys.exit('not expected')\n")
 
     def fake(self, tool, body):
@@ -107,13 +104,13 @@ class CanaryTests(unittest.TestCase):
         subprocess.run(["git", "remote", "add", "origin", str(origin)], cwd=self.repo, check=True)
         subprocess.run(["git", "push", "-u", "origin", "main"], cwd=self.repo, check=True, capture_output=True)
         task = self.add_canary("alpha")
-        self.fake("copilot", WRONG + copilot_usage(100))
+        self.fake("codex", WRONG + codex_usage(100))
 
-        result = self.run_tool("run_task.py", str(task), "--canary", "--tool", "copilot")
+        result = self.run_tool("run_task.py", str(task), "--canary", "--tool", "codex")
 
         self.assertEqual(1, result.returncode)
         [run] = self.ledger()
-        self.assertEqual(("canary", "copilot", 3, None, False), (run["kind"], run["tool"], run["sessions"], run["escalated_to"], run["passed"]))
+        self.assertEqual(("canary", "codex", 3, None, False), (run["kind"], run["tool"], run["sessions"], run["escalated_to"], run["passed"]))
 
     def test_usage_report_ignores_canary_runs(self):
         self.add_canary("alpha")
@@ -198,24 +195,24 @@ class CanaryTests(unittest.TestCase):
     def test_failing_setup_reports_could_not_start_and_writes_nothing_to_ledger(self):
         self.add_canary("broken", head="setup: printf 'boom first\\nsecond line\\n' >&2; exit 3\n")
 
-        result = self.run_tool("canaries.py", "run", "--tool", "copilot", "broken")
+        result = self.run_tool("canaries.py", "run", "--tool", "codex", "broken")
 
         self.assertEqual(1, result.returncode)
         self.assertIn("broken: could not start", result.stdout)
         self.assertIn("boom first", result.stdout)
         self.assertNotIn("second line", result.stdout)
         self.assertEqual([], self.ledger())
-        self.assertFalse((self.work / "canary-broken-copilot").exists())
+        self.assertFalse((self.work / "canary-broken-codex").exists())
 
     def test_failing_canary_prints_stopped_and_exits_one(self):
         self.add_canary("alpha")
-        self.fake("copilot", WRONG + copilot_usage(100))
+        self.fake("codex", WRONG + codex_usage(100))
 
-        result = self.run_tool("canaries.py", "run", "--tool", "copilot", "alpha")
+        result = self.run_tool("canaries.py", "run", "--tool", "codex", "alpha")
 
         self.assertEqual(1, result.returncode)
         self.assertIn("alpha: failed (checks failed)", result.stdout)
-        self.assertFalse((self.work / "canary-alpha-copilot").exists())
+        self.assertFalse((self.work / "canary-alpha-codex").exists())
 
     def test_report_empty_and_with_records(self):
         empty = self.run_tool("canaries.py", "report")

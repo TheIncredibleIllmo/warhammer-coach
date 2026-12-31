@@ -15,7 +15,8 @@ for name in [n for n in os.environ if n.startswith("GIT_")]:
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ("army-notes.json", "notes/army-notes.es.json", ".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
-           "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG")
+           "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG",
+           "docs/.notes.md.swp", ".SKILL.md.swo")
 PUBLIC = (".env.example", "appsettings.Development.json", "README.md", "src/environment.ts")
 
 
@@ -27,7 +28,7 @@ class HookTests(unittest.TestCase):
         for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/repos.py", "tools/trim.py"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
-        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_", "COPILOT_"))}
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_"))}
         for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "x"]):
             subprocess.run(["git", *command], cwd=self.repo, check=True)
 
@@ -104,12 +105,39 @@ class CommitTests(HookTests):
         self.assertEqual(0, self.commit_check("notes.md", env={"CLAUDE_CODE_SESSION_ID": "one"}).returncode)
         self.assertEqual(0, self.commit_check("other.md").returncode)
 
-    def test_copilot_can_commit_its_own_file(self):
-        copilot = {"COPILOT_CLI": "1"}
-        self.assertEqual("", self.ask({"session_id": "one", "tool_name": "Edit", "tool_input": {"file_path": "notes.md"}}, env=copilot))
+class CodexTests(HookTests):
+    """The events are shaped as Codex 0.180 really sends them: a patch arrives in `command`."""
 
-        self.assertIn("notes.md is being changed by copilot:one", self.commit_check("notes.md", env={"CLAUDE_CODE_SESSION_ID": "one"}).stderr)
-        self.assertEqual(0, self.commit_check("notes.md", env={**copilot, "CLAUDE_CODE_SESSION_ID": "one"}).returncode)
+    def codex(self, tool, command, session="s1", env=None):
+        event = {"session_id": session, "tool_name": tool, "tool_input": {"command": command}}
+        result = self.hook("codex", "pre", event=event, env=env)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return json.loads(result.stdout).get("hookSpecificOutput", {})
+
+    def test_a_patch_claims_its_files(self):
+        self.write("a.md")
+        self.assertEqual({}, self.codex("apply_patch", "*** Begin Patch\n*** Update File: a.md\n+x\n*** End Patch"))
+
+        self.assertIn("a.md is being changed by codex:s1", self.ask({"session_id": "two", "tool_name": "Edit", "tool_input": {"file_path": "a.md"}}))
+
+    def test_a_patch_is_refused_on_a_file_somebody_holds(self):
+        self.write("a.md")
+        self.assertEqual("", self.ask({"session_id": "two", "tool_name": "Edit", "tool_input": {"file_path": "a.md"}}))
+
+        for patch in ("*** Update File: a.md", "*** Delete File: a.md", "*** Update File: b.md\n*** Move to: a.md"):
+            with self.subTest(patch):
+                self.assertEqual("deny", self.codex("apply_patch", patch).get("permissionDecision"))
+
+    def test_words_in_a_patch_are_not_a_command(self):
+        self.assertEqual({}, self.codex("apply_patch", "*** Add File: a.md\n+Never run\nrm -rf /\ngit push --force"))
+
+    def test_a_patch_may_not_touch_a_secrets_file(self):
+        self.assertEqual("deny", self.codex("apply_patch", "*** Add File: .env\n+x").get("permissionDecision"))
+
+    def test_what_others_are_asked_about_is_refused_because_codex_cannot_ask(self):
+        for command in ("git push", "git commit -m x"):
+            with self.subTest(command):
+                self.assertEqual("deny", self.codex("Bash", command).get("permissionDecision"))
 
 
 class GuardTests(HookTests):
@@ -193,17 +221,6 @@ class CollisionTests(HookTests):
 
         self.assertEqual("deny", json.loads(agy.stdout)["decision"])
         self.assertTrue(json.loads(cline.stdout)["cancel"])
-
-    def test_copilot_is_not_taken_for_claude(self):
-        copilot = {"COPILOT_CLI": "1"}
-        commit = {"session_id": "s1", "tool_name": "Bash", "tool_input": {"command": "git commit -m x"}}
-        answer = lambda env: json.loads(self.hook("claude", "pre", event=commit, env=env).stdout)
-        self.assertEqual({}, answer({}))
-        self.assertEqual("ask", answer(copilot)["hookSpecificOutput"]["permissionDecision"])
-
-        edit = {"session_id": "s1", "tool_name": "Edit", "tool_input": {"input": "*** Update File: a.py\n"}}
-        self.assertEqual("", self.ask(edit, env=copilot))
-        self.assertIn("copilot:s1", self.ask(edit))
 
     def test_reading_claims_nothing_and_is_never_refused(self):
         self.write("a.md")

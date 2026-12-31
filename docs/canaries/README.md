@@ -10,7 +10,7 @@ Five small tasks that never change. Every agent gets the same ones after a chang
 | `refactor` | Moving parts of a component without changing it | no |
 | `broken-build` | Finding a build error, and the bug behind it | no |
 
-- Run: `tools/canaries.py run --tool <gemma|antigravity|copilot|claude>`. Report: `tools/canaries.py report`.
+- Run: `tools/canaries.py run --tool <gemma|antigravity|codex|claude>`. Report: `tools/canaries.py report`.
 - Each runs in its own copy of the project, on the commits in its `at:` line. `fixtures.py` prepares the copy and checks what a test cannot see.
 - Do not change a canary. A changed one cannot be compared with its older runs: write a new one instead.
 - Five tasks are a smoke alarm, not a measurement. One failed run means "look at it", not "this model is worse".

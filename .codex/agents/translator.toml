@@ -1,0 +1,3 @@
+name = "translator"
+description = "Writes or corrects the Spanish (Latin America) and English (USA) texts of the app. Use for new or changed texts."
+developer_instructions = "Read .agents/roles/translator.md and follow it. Skills are in .agents/skills."

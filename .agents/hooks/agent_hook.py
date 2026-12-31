@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""One hook for every agent: agent_hook.py <claude|agy|cline|git> <pre|post|stop|commit>.
-
-Copilot reads .claude/settings.json and speaks the same format, so it arrives as "claude". COPILOT_CLI tells them apart.
+"""One hook for every agent: agent_hook.py <claude|codex|agy|cline|git> <pre|post|stop|commit>.
 """
 import json
 import os
@@ -34,19 +32,23 @@ DENY = {
     START + r"docker\s+(?:volume\s+(?:rm|prune)|system\s+prune|compose\s+down\b[^;&|\n]*\s-v)": "deleting Docker data",
     START + r"dotnet\s+ef\s+database\s+drop": "dropping the database",
 }
-CLAUDE_FORMAT = ("claude", "copilot")
+CLAUDE_FORMAT = ("claude", "codex")
 PUSH = GIT + r"push\b"
 COMMIT = GIT + r"commit\b"
 SECRET = re.compile(r"(?:^|[/\s])(?:\.env(?!\.example)(?:\.\w+)*|appsettings\.(?:\w+\.)*\w*Local\.json)(?=$|\s)", re.IGNORECASE)
 GENERATED = re.compile(r"Migrations/.*(?:\.Designer|ModelSnapshot)\.cs$")
 READS = re.compile(r"read|view|list|search|fetch|grep|glob", re.IGNORECASE)
-DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic)$|(?:^|/)army-notes[^/]*\.json$", re.IGNORECASE)
+DATA = re.compile(r"\.(?:txt|pdf|png|jpe?g|heic|sw[a-p])$|(?:^|/)army-notes[^/]*\.json$", re.IGNORECASE)
 
 
 def tool_input(agent, event):
     """Return the tool call's arguments, whatever the agent calls them."""
     if agent in CLAUDE_FORMAT:
-        return event.get("tool_input") or {}
+        args = event.get("tool_input") or {}
+        # Codex sends a patch as `command`. It is file text, not a shell command.
+        if agent == "codex" and event.get("tool_name") == "apply_patch":
+            return {"patch": args.get("command", "")}
+        return args
     if agent == "agy":
         return (event.get("toolCall") or {}).get("args") or {}
     call = event.get("tool_call") or event.get("tool_result") or {}
@@ -90,7 +92,7 @@ def paths(args):
         for item in as_list(args.get(key)):
             found.append(str(item.get("path", "")) if isinstance(item, dict) else str(item))
     patch = str(args.get("input") or args.get("patch") or "")
-    found += re.findall(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$", patch, re.MULTILINE)
+    found += re.findall(r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", patch, re.MULTILINE)
     return [p for p in found if p]
 
 
@@ -144,6 +146,8 @@ def collision(agent, event):
 
 def pre(agent, event):
     decision, reason = judge(agent, tool_input(agent, event))
+    if agent == "codex" and decision == "ask":  # Codex runs the command anyway when a hook asks
+        decision, reason = "deny", f"Blocked: {reason} Leave it to the user or Claude Code."
     if decision != "deny" and (crash := collision(agent, event)):
         decision, reason = "deny", crash
     if not decision:
@@ -231,11 +235,6 @@ def stop(agent, event):
     return {"decision": "block" if agent in CLAUDE_FORMAT else "continue", "reason": failure}
 
 
-def caller(agent):
-    """Copilot speaks the same format as Claude; COPILOT_CLI tells them apart."""
-    return "copilot" if agent == "claude" and os.environ.get("COPILOT_CLI") else agent
-
-
 def commit():
     """Runs in the repo that is being committed: the shared one, or one of the four inside it."""
     folder = Path.cwd().resolve().relative_to(ROOT)
@@ -247,7 +246,7 @@ def commit():
     import claims
 
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    owner = os.environ.get("COACH_OWNER") or f"{caller('claude')}:{session[-12:]}"
+    owner = os.environ.get("COACH_OWNER") or f"claude:{session[-12:]}"
     with claims.opened() as live:
         if found := claims.taken(live, owner, staged):
             sys.exit(claims.refusal(found))
@@ -256,7 +255,7 @@ def commit():
 
 
 if __name__ == "__main__":
-    agent, name = caller(sys.argv[1]), sys.argv[2]
+    agent, name = sys.argv[1], sys.argv[2]
     if name == "commit":
         commit()
     else:

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Give a task to the cheapest model likely to pass it, within a budget.
 
-    tools/run_task.py docs/tasks/<name>.md [--level 1|2|3] [--tool antigravity|copilot|claude]
+    tools/run_task.py docs/tasks/<name>.md [--level 1|2|3] [--tool antigravity|codex|claude]
 
-Level 1: gemma4:12b through Cline, one file.   Level 2: Antigravity, Copilot or Claude Sonnet, a slice from a spec.
+Level 1: gemma4:12b through Cline, one file.   Level 2: Antigravity, Codex or Claude Sonnet, a slice from a spec.
 Level 3: Claude Opus, only when the task says so.
 A task gets three tries: two with the first tool, the last with a stronger or another one. Then Claude Code takes it over.
 A task header may name a `role` from .agents/roles/<name>.md; it leads the prompt and can set the level.
@@ -14,6 +14,7 @@ import fcntl
 import fnmatch
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -66,11 +67,9 @@ class Runner:
 
 GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=4, seconds=600, window=ROTATE_AT)
 ANTIGRAVITY = Runner("antigravity", 2, os.environ.get("COACH_AGY_MODEL", ""), sessions=3, seconds=900, budget=300_000)
-COPILOT = Runner("copilot", 2, os.environ.get("COACH_COPILOT_MODEL", "gpt-6.1-terra"), sessions=3, seconds=900, budget=300_000)
+CODEX = Runner("codex", 2, os.environ.get("COACH_CODEX_MODEL", "gpt-6.2-sol"), sessions=3, seconds=900, budget=300_000)
 SONNET = Runner("claude", 2, "sonnet", sessions=3, seconds=900, budget=300_000)
 OPUS = Runner("claude", 3, "opus", sessions=3, seconds=1200, budget=400_000)
-
-COPILOT_USAGE = WORK / f"copilot-{os.getpid()}.json"  # one per run: several tasks may run at once
 
 
 @dataclass
@@ -199,11 +198,11 @@ def mark_off(tool):
 
 def available_level2(skip):
     off = off_tools()
-    return [r for r in (ANTIGRAVITY, COPILOT) if r.tool not in skip and r.tool not in off and shutil.which(COMMANDS[r.tool][0])]
+    return [r for r in (ANTIGRAVITY, CODEX) if r.tool not in skip and r.tool not in off and shutil.which(COMMANDS[r.tool][0])]
 
 
 def second_level(records, wanted=None, role=None):
-    """Antigravity or Copilot when installed, Sonnet only when neither is."""
+    """Antigravity or Codex when installed, Sonnet only when neither is."""
     off = off_tools()
     if wanted:
         if wanted in off:
@@ -212,9 +211,12 @@ def second_level(records, wanted=None, role=None):
             tail = f"{taker.tool} takes over." if taker else "Claude Code takes over."
             print(f"{wanted} is off: its quota is used up. Next try after {off[wanted]}. {tail}", flush=True)
             return taker
-        return {"claude": SONNET, "copilot": COPILOT, "antigravity": ANTIGRAVITY}[wanted]
+        return {"claude": SONNET, "codex": CODEX, "antigravity": ANTIGRAVITY}[wanted]
     available = available_level2(set())
     if not available:
+        if any(r.tool in off and shutil.which(COMMANDS[r.tool][0]) for r in (ANTIGRAVITY, CODEX)):
+            print("No level 2 tool left: quota is used up. Claude Code takes over.", flush=True)
+            return None
         return SONNET
     if len(available) == 1:
         return available[0]
@@ -323,6 +325,12 @@ def undo_strays(start, task, since):
 
 # --- the three tools ----------------------------------------------------------
 
+def codex_hook(event, kind, seconds):
+    """Our guard as one TOML setting on Codex's command line."""
+    command = f"python3 {shlex.quote(str(ROOT / '.agents/hooks/agent_hook.py'))} codex {kind}"
+    return f'hooks.{event}=[{{hooks=[{{type="command",command={json.dumps(command)},timeout={seconds}}}]}}]'
+
+
 COMMANDS = {
     "gemma": [os.environ.get("CLINE_BIN", "cline"), "--act", "--auto-approve", "true", "--json",
               "--data-dir", str(WORK / "cline"), "-P", "ollama"],
@@ -334,19 +342,20 @@ COMMANDS = {
     "claude": [os.environ.get("CLAUDE_BIN", "claude"), "--setting-sources", "project", "--strict-mcp-config",
                "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose", "--allowedTools",
                "Read,Edit,Write,Glob,Grep,Skill,Bash(dotnet build:*),Bash(dotnet ef migrations add:*),Bash(npm run:*)"],
-    # No connectors, and only the commands that build and test. Whatever no rule allows is refused.
-    # The credit limit is the brake, because tokens are only known at the end.
-    "copilot": [os.environ.get("COPILOT_BIN", "copilot"), "--reasoning-effort", "medium", "--output-format", "json",
-                "--no-ask-user", "--no-auto-update", "--disable-builtin-mcps", "--trust-folder", "--max-ai-credits", "60",
-                "--available-tools", "view,apply_patch,edit,create,glob,rg,grep,skill,bash,read_bash", "--allow-tool", "write",
-                *(a for c in ("dotnet build", "dotnet test", "npm run", "npx vitest") for a in ("--allow-tool", f"shell({c}:*)")),
-                "--usage-output-file", str(COPILOT_USAGE)],
+    # Personal settings cost tokens and connectors. Hooks on the command line run without trusting the folder,
+    # which every copy of the project would need.
+    "codex": [os.environ.get("CODEX_BIN", "codex"), "exec", "--json", "--ignore-user-config", "--sandbox", "workspace-write",
+              "--dangerously-bypass-hook-trust", "--no-subagents", "--web-search", "disabled",
+              # The account's connectors stay without this, and our guard does not watch them.
+              *(a for f in ("apps", "plugins", "browser_use", "computer_use", "image_generation", "goals", "multi_agent")
+                for a in ("--disable", f)), "-c", 'model_reasoning_effort="medium"',
+              "-c", codex_hook("PreToolUse", "pre", 10), "-c", codex_hook("PostToolUse", "post", 90)],
 }
 
 
 def command_for(runner, prompt):
     model = ["-m" if runner.tool == "gemma" else "--model", runner.model] if runner.model else []
-    end = [prompt] if runner.tool == "gemma" else ["-p", prompt]
+    end = [prompt] if runner.tool in ("gemma", "codex") else ["-p", prompt]
     return [*COMMANDS[runner.tool], *model, *end]
 
 
@@ -362,57 +371,31 @@ def note_call(session, tool, message):
         step = message.get("step_update") or {}
         if step.get("usage"):
             session.calls[step["step_index"]] = usage.agy_call(step["usage"])
-    elif tool == "copilot":
-        data = message.get("data") if isinstance(message.get("data"), dict) else {}
-        if message.get("type") == "session.start":
-            session.id = data.get("sessionId") or session.id
-        elif message.get("type") == "session.error" and (
-            data.get("errorType") == "quota" or data.get("errorCode") == "quota_exceeded" or data.get("statusCode") == 402
-        ):
-            session.ended = QUOTA_USED
+    elif tool == "codex":
+        kind = message.get("type")
+        if kind == "thread.started":
+            session.id = message.get("thread_id") or session.id
+        elif kind == "turn.completed":
+            u = message.get("usage")
+            if isinstance(u, dict):
+                values = [u.get(k, 0) for k in ("input_tokens", "cached_input_tokens", "output_tokens")]
+                if all(isinstance(v, int) and not isinstance(v, bool) for v in values):
+                    tokens_in, cached, tokens_out = values
+                    session.calls[len(session.calls)] = {"tokens_in": tokens_in - cached, "tokens_cached": cached, "tokens_out": tokens_out}
+        elif kind in ("turn.failed", "error"):
+            err = message.get("error") if kind == "turn.failed" else message
+            text = err.get("message", "") if isinstance(err, dict) else ""
+            if isinstance(text, str) and ("usage limit" in text.lower() or "quota" in text.lower()):
+                session.ended = QUOTA_USED
     else:
         session.id = message.get("session_id") or session.id
         if message.get("type") == "assistant":
             session.calls[message["message"]["id"]] = usage.claude_call(message["message"].get("usage") or {})
 
 
-def settle_copilot(session):
-    """Copilot writes its tokens and credits to a file at the end; a missing or broken one leaves them at 0."""
-    try:
-        report = json.loads(COPILOT_USAGE.read_text())
-    except (OSError, ValueError):
-        return
-    finally:
-        COPILOT_USAGE.unlink(missing_ok=True)
-    if not isinstance(report, dict):
-        return
-    nano = report.get("totalNanoAiu")
-    if isinstance(nano, (int, float)) and not isinstance(nano, bool):
-        session.credits = nano / 10**9
-    metrics = report.get("modelMetrics")
-    if not isinstance(metrics, dict):
-        return
-    totals = {}
-    for model, info in metrics.items():
-        u = info.get("usage") if isinstance(info, dict) else None
-        if not isinstance(u, dict):
-            continue
-        values = [u.get(k, 0) for k in ("inputTokens", "cacheReadTokens", "outputTokens")]
-        if not all(isinstance(v, int) and not isinstance(v, bool) for v in values):
-            return
-        tokens_in, cached, tokens_out = values
-        totals[model] = {"tokens_in": tokens_in - cached, "tokens_cached": cached, "tokens_out": tokens_out}
-    if totals:
-        session.model = max(totals, key=lambda m: totals[m]["tokens_out"])
-        session.calls = totals
-
-
 def settle(session, runner):
     """Take the final numbers from the transcript: live output can be cut short, and it hides the exact model."""
     session.model = runner.model
-    if runner.tool == "copilot":
-        settle_copilot(session)
-        return
     path = {"claude": lambda: next((p for p in usage.claude_transcripts() if p.stem == session.id), None),
             "antigravity": lambda: usage.agy_transcript(session.id) if session.id else None}.get(runner.tool, lambda: None)()
     if path:
@@ -434,14 +417,7 @@ def run_session(runner, prompt, limits):
     """Run once. `limits` is (seconds, fresh tokens) left; either can end the session early."""
     seconds, budget = limits
     session = Session()
-    if runner.tool == "copilot":
-        WORK.mkdir(exist_ok=True)
-        COPILOT_USAGE.unlink(missing_ok=True)
     env = {**os.environ, "CLINE_TRUST_WORKSPACE": "1", "COACH_SCRIPTED": "1"}
-    if runner.tool == "copilot":
-        env["COPILOT_CLI"] = "1"
-    else:
-        env.pop("COPILOT_CLI", None)
     process = subprocess.Popen(command_for(runner, prompt), cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                stdin=subprocess.DEVNULL, text=True, start_new_session=True, env=env)
 
@@ -486,8 +462,11 @@ def build_prompt(task, runner, handoff):
         scope += f"Read only that file and: {files}. Do not run builds or tests; that is done for you.\nStop as soon as the file is saved."
     else:
         listing = "\n".join(repos.tracked(task.edit)[:150])
+        # Codex has no tool that reads files: told to avoid its shell, it gives up.
+        how = ("Read files with read-only shell commands and change them with apply_patch." if runner.tool == "codex"
+               else "Use your file tools instead of shell commands.")
         scope += (f"Start with: {files}. Read the matching project skill first and nothing you do not need. Do not search the web. "
-                  "The checks run after you finish, so do not run the test suite. Use your file tools instead of shell commands. "
+                  f"The checks run after you finish, so do not run the test suite. {how} "
                   f"Finish with one sentence.\n\nFiles that exist now:\n{listing}")
     return "\n".join(filter(None, [task.role_text, task.text, scope, handoff]))
 
@@ -624,7 +603,7 @@ def climb(task, options, start):
     (level, why), handoff, records, left = start, "", usage.load(), TRIES
     kind = "canary" if options.canary else "scripted"
     if options.canary and options.tool and level == 2:
-        runner = {"claude": SONNET, "copilot": COPILOT, "antigravity": ANTIGRAVITY}[options.tool]
+        runner = {"claude": SONNET, "codex": CODEX, "antigravity": ANTIGRAVITY}[options.tool]
     else:
         runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool, task.role), 3: OPUS}[level]
     if not runner:
@@ -691,7 +670,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("task", type=Path)
     parser.add_argument("--level", type=int, choices=(1, 2, 3), help="start here instead of the cheapest level")
-    parser.add_argument("--tool", choices=("antigravity", "copilot", "claude"), help="which tool to use at level 2")
+    parser.add_argument("--tool", choices=("antigravity", "codex", "claude"), help="which tool to use at level 2")
     parser.add_argument("--window", type=int, default=ROTATE_AT, help="Gemma: start a new session at this size")
     parser.add_argument("--budget", type=int, help="levels 2 and 3: stop at this many fresh tokens")
     parser.add_argument("--check-only", action="store_true", help="only show where the task would go")

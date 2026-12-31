@@ -1,0 +1,4 @@
+# Codex in this project. Read once you trust the folder; tools/run_task.py passes its own settings.
+# Start Codex here, not inside API, UI, e2e or extractor: there it would not see this folder.
+sandbox_mode = "workspace-write"
+model_reasoning_effort = "medium"

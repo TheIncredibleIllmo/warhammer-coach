@@ -16,15 +16,16 @@
 - Units page: weapons and abilities in plain words, average damage, what can be swapped
 - [How to play this list](product.md#how-to-play-this-list): jobs and four checks
 - Own drawings for threat, reserves and pile-in
-- Agents side by side: Antigravity, Copilot and Gemma, one lane per repo
+- Agents side by side: Antigravity, Codex and Gemma, one lane per repo
 
 ## Next, in order
+0. **Play one turn.** The [guided turn](guided-turn/README.md), planned and next.
 1. **Improve the list.** Swaps within the points, with the reason in numbers. Needs the points of the codex units.
 2. **More drawings.** Ruins and sight. Always our own, never official art.
 3. **More list advice.** Who protects whom, which stratagems fit which unit, and what to do in each round.
 4. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds and Lethal Hits are done. The [remaining weapons](rules-check.md#not-taught-and-why) have no lesson yet; the picker says why.
 5. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
-6. **Play a turn.** A guided turn on a small table: move, shoot, charge, fight, score.
+6. **Play a turn with choices.** Slices 2 and 3 of the guided turn.
 7. **Ask a rule.** Local search plus Ollama, always showing the source section.
 8. **Full 1000-point match.** Five guided rounds. The graduation game.
 9. **Beside the table.** A cheat sheet, phase checklist and trackers for real games.

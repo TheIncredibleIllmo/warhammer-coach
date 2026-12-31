@@ -1,13 +1,13 @@
 # Who does what
 
-Claude Code leads: it splits, writes contracts, reviews and commits. The others build. Nobody waits: every repo is a lane, and every lane has work (the owner's rules, 2026-12-30). The owner is asked only for the items at the end of this page.
+Claude Code leads: it splits, writes contracts, reviews and commits. The others build. Codex replaces Copilot (the owner, 2026-12-30): see [the change](#from-copilot-to-codex). Nobody waits: every repo is a lane, and every lane has work (the owner's rules, 2026-12-30). The owner is asked only for the items at the end of this page.
 
 | Agent | Give it | Not this | Limits |
 | :--- | :--- | :--- | :--- |
 | Claude Code (Opus) | Contracts, design, schema, rules of the game, changes across repos, reviews, git, and tasks the runner stops | What others can build | None by script, so it hands out first |
 | Antigravity (Gemini) | UI features, slices, design pages, texts | Design decisions | 300K tokens, 15 minutes. Asks before a commit |
-| Copilot (GPT Terra 6.1, medium) | API slices with failing tests, texts | Drawings and layout: it cannot look at them | 60 credits a session; shell commands: `dotnet build`, `dotnet test`, `npm run`, `npx vitest` |
-| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes |
+| Codex (ChatGPT Plus) | API slices with failing tests, texts | Drawings and layout, until tried | 300K tokens, 15 minutes. Tokens are only known when a run ends |
+| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens. New files full of quotation marks | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes |
 | Claude Sonnet | Stand-in for level 2 when neither of the two is installed, or when chosen | | As Antigravity |
 
 `tools/usage.py report`, 2026-12-30:
@@ -15,14 +15,14 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 | Tool | Runs | Pass rate | Tokens per passed task, with cached | Average time |
 | :--- | ---: | ---: | ---: | ---: |
 | Antigravity | 46 | 95% | 289,513 | 67 s |
-| Copilot | 24 | 89% | 280,442 | 87 s |
+| Copilot (removed) | 24 | 89% | 280,442 | 87 s |
 | Claude Opus as a subprocess | 6 | 50% | 345,543 | 38 s |
 | Gemma | 19 | 100% | 70,281 | 221 s |
 
 Fewer than 10 runs are too few to decide on, and each tool got different work. See [routing](token-control.md#levels-and-limits) for how the runner chooses.
 
 ## Three tries
-A task gets at most three tries. Gemma gets at most two; if its checks still fail and a try remains, level 2 gets the rest. At level 2, if another Antigravity or Copilot is installed, the first tool gets at most two tries and the other gets the rest; otherwise the first can use all three. Level 3 stays with Opus. Interruption, or a level 2 or 3 run that hits its budget or writes nothing, stops early. Claude Code takes over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
+A task gets at most three tries. Gemma gets at most two; if its checks still fail and a try remains, level 2 gets the rest. At level 2, if another Antigravity or Codex is installed, the first tool gets at most two tries and the other gets the rest; otherwise the first can use all three. Level 3 stays with Opus. Interruption, or a level 2 or 3 run that hits its budget or writes nothing, stops early. Claude Code takes over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
 
 ## Lanes
 ```mermaid
@@ -45,7 +45,7 @@ flowchart LR
 `tools/run_tasks.py` runs different repos side by side and one repo in order, because two agents would break each other's build. A task spanning repos joins their lanes. When a task fails, later tasks in its lane do not start. Locks in `run_task.py` also hold when tasks are started separately.
 
 ## A copy per task
-Small tasks for different repos run in the project folder. Everything that takes longer, changes `tools/`, or shares a repo with other work gets its own copy:
+`tools/run_tasks.py --copies <one>.md <two>.md` makes the copies itself and runs two tasks at once; then review, commit, merge and remove by hand, as in steps 3 and 4. Small tasks for different repos run in the project folder. Everything that takes longer, changes `tools/`, or shares a repo with other work gets its own copy:
 
 1. `tools/workspace.py add <topic> --agent <owner> --from claude/<batch>` makes git worktrees of all five repos next to the project, on branches `<owner>/<topic>`. It takes seconds.
 2. Start the task in there: `cd ../warhammer-coach-work/<topic> && tools/run_task.py docs/tasks/<topic>.md`. Commit the task file first: a copy only holds what is committed.
@@ -67,22 +67,65 @@ Measured on 2026-12-30, after the new checks, branch rule and copies were in:
 | Alarm | Antigravity passed 40% of its last 10 tasks on the first try, 72% before |
 | Its canaries | 5 of 5 on the first try, 82K to 173K tokens with cached ones |
 | Reading | The agent is fine, the newest tasks were not: tools with four or five requirements each |
+| Gemma's canary | `edge-test` failed after 3 tries and 25 minutes. Ollama could not parse four of its edits: the test is about quotation marks. Its other tasks passed, so it only gets tasks with few quotes |
 | Length of a task | First try 18 of 25 under 300 words, 7 of 12 above. A hint, not a proof |
 
 There is no canary run from before these changes, so they are not proven to help. That shows in `drift` after the next 10 tasks of each agent. Until then: one requirement group per task, under 300 words, and a second task instead of a longer one.
+
+## From Copilot to Codex
+| Step | State |
+| :--- | :--- |
+| Codex CLI installed, signed in with ChatGPT, connected to GitHub | Done |
+| Documents | Done |
+| Runner: `tools/run_task.py` hands tasks to Codex, counts tokens, notices a used-up quota | Built. The quota message is a guess until one is seen |
+| Guard: `.codex/` and `agent_hook.py`, tried for real: a claimed file and a commit were refused | Done |
+| Baseline: `tools/canaries.py run --tool codex` | Done 2026-12-30: 5 of 5, each on the first try in its latest run. 65K to 344K tokens with cached ones |
+| Review: Claude reviews every pull request (the owner, 2026-12-30), in `pull-request.yml` of all five repos | Needs the secret `CLAUDE_CODE_OAUTH_TOKEN` in each repo |
+
+Codex does not support a hook that asks: it runs the command anyway. So its guard refuses a commit or a push.
+The reviews use the usage limits of the owner's Claude plan. Out of usage, the check fails: run it again later.
+A fork or Dependabot pull request fails the check, because it gets no secret.
+A pull request can change its own copy of the check, so read a change to `pull-request.yml` yourself.
+
+## When a tool is out of quota
+Nobody buys more.
+
+| Gap | Instead |
+| :--- | :--- |
+| A second builder | `run_tasks.py --copies`: two tasks of the other one at once, and Gemma beside them |
+| A second opinion after a miss | The other builder gets all three tries, then Claude Code takes over |
+| The review a pull request needs | Claude Code reviews and commits on the branch. The pull request waits. The rule is lifted only when the owner says so, for that batch |
+| Both builders are out | Gemma for one-file tasks, Claude Code for the rest |
+
+## When something stops halfway
+A closed session, a sleeping Mac or a crashed agent leaves work behind. Run `tools/recover.py` in the project folder before you start anything new: it shows everything below and changes nothing.
+
+| Look | With | Then |
+| :--- | :--- | :--- |
+| Files still claimed | `tools/claims.py` | They free after 30 minutes. `release <file>` only when that agent is gone |
+| A repo still busy | `tools/run_tasks.py` | A lane frees itself when its process ends |
+| Copies left over | `tools/workspace.py list` | Review and merge, then `remove` |
+| Unfinished task | `.gemma/<name>.handoff.md` | Claude Code finishes it, or voids it. It is not handed out a fourth time |
+| Changed files | `git -C <repo> status` | Read them before you keep or drop them |
+| A program still running | your own task ids | Stop only what you started |
+
+## Lessons
+A collision, a wrong check, weak work or a wrong report adds one line to `MEMORY.md` the same day.
+At the end of a feature Claude Code reads it through: a line that a tool now enforces is deleted, a line that
+happened twice becomes a task for a tool. `tools/usage.py drift` says whether it helped.
 
 ## Fresh sessions
 Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. The next session reads it first. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
 
 ## Roles
-A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in three places: a task names one with `role:`, and Claude Code and Copilot read the same files as subagents (`.claude/agents`).
+A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in three places: a task names one with `role:`, and Claude Code reads the same files as subagents (`.claude/agents`). Codex gets the role through its task.
 
 | Role | Job | Usually done by |
 | :--- | :--- | :--- |
-| `implementer` | Build from a spec, more than one file | Antigravity or Copilot |
+| `implementer` | Build from a spec, more than one file | Antigravity or Codex |
 | `tester` | Tests that fail when the code breaks | Gemma for one file, others for more |
 | `documenter` | Keep docs true and short | Antigravity. Gemma for one new page |
-| `translator` | English and Spanish texts | Antigravity or Copilot |
+| `translator` | English and Spanish texts | Antigravity or Codex |
 | `reviewer` | Find faults, change nothing | Claude Code only |
 | `rules-checker` | Compare what we teach with the rulebook, change nothing | Claude Code only |
 
@@ -109,7 +152,7 @@ flowchart TB
   review -->|findings| fix[Author fixes] --> review
   review -->|clean| commit[Local commit in that repo, hooks check again]
   commit --> push{{Owner approves the push}}
-  push --> pr[Pull request, auto-merge on] --> gate[Pipeline, Copilot, conversations] --> main[main]
+  push --> pr[Pull request, auto-merge on] --> gate[Pipeline, Claude review, conversations] --> main[main]
 ```
 
 The gate is drawn in [architecture.md](architecture.md). Claude Code fixes high and medium findings, then uses `tools/answer.sh <repo> <pr> <comment> "<text>"` to reply and resolve. Use the first comment's ID in the conversation.
@@ -159,18 +202,16 @@ Skills are the slash commands in all tools.
 ## Hooks
 All logic is in `.agents/hooks/agent_hook.py`.
 
-| Check | Claude | Antigravity | Copilot | Cline CLI | git |
+| Check | Claude | Antigravity | Codex | Cline CLI | git |
 | :--- | :-: | :-: | :-: | :-: | :-: |
 | Block destructive commands and secrets | yes | yes | yes | yes | no |
-| Ask before a push | yes | yes | yes | yes | no |
-| Ask before a commit | no, it leads | yes | yes | yes | no |
+| Ask before a push | yes | yes | refuses | yes | no |
+| Ask before a commit | no, it leads | yes | refuses | yes | no |
 | Format edited C#, TypeScript and CSS | yes | yes | yes | yes | no |
-| Build, lint and test before finishing | yes | yes | `run_task.py` does it | `run_task.py` does it | at commit |
+| Build, lint and test before finishing | yes | yes | by hand: yes. Tasks: `run_task.py` | `run_task.py` does it | at commit |
 | Refuse a file another agent is changing | yes | yes | yes | yes | yes |
 | Refuse data files in a commit | no | no | no | no | yes |
 | Log tokens at the end | yes | yes | `run_task.py` does it | `run_task.py` does it | no |
-
-Copilot reads the hooks of Claude Code in `.claude/settings.json`. Tried for real: it was refused a file that somebody else held.
 
 The guard refuses recognized force push, hard reset, force clean or add, commit with `--no-verify`, recursive force delete, Docker data deletion, database drop, secret files in commands or paths, and generated migration file paths. The commit hook also refuses staged data or secret files.
 
