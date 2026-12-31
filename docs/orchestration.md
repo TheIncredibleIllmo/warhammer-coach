@@ -83,7 +83,7 @@ Copilot builds nothing and reviews nothing until its quota returns. Nobody buys 
 | Antigravity is out of quota too | Gemma for one-file tasks, Claude Code for the rest |
 
 ## When something stops halfway
-A closed session, a sleeping Mac or a crashed agent leaves work behind. Look before you start anything new:
+A closed session, a sleeping Mac or a crashed agent leaves work behind. Run `tools/recover.py` in the project folder before you start anything new: it shows everything below and changes nothing.
 
 | Look | With | Then |
 | :--- | :--- | :--- |
