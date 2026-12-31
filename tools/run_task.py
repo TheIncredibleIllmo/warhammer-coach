@@ -407,11 +407,12 @@ def prepare_qwen(url):
     """Cline has no option for the address of Ollama, so Qwen gets settings of its own."""
     settings = WORK / "cline-qwen" / "settings"
     settings.mkdir(parents=True, exist_ok=True)
+    stamp = f"{datetime.now(timezone.utc):%Y-%m-%dT%H:%M:%S.000Z}"  # with "+00:00" Cline drops the file and asks this computer
     ollama = {"provider": "ollama", "model": QWEN.model, "baseUrl": url, "contextWindow": 32768, "protocol": "openai-chat",
               "client": "ai-sdk-community", "reasoning": {"enabled": False}}
     (settings / "providers.json").write_text(json.dumps({
         "version": 1, "lastUsedProvider": "ollama", "modes": {},
-        "providers": {"ollama": {"settings": ollama, "updatedAt": usage.now(), "tokenSource": "manual"}}}))
+        "providers": {"ollama": {"settings": ollama, "updatedAt": stamp, "tokenSource": "manual"}}}))
 
 
 def command_for(runner, prompt):

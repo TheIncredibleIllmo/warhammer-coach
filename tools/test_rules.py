@@ -95,12 +95,9 @@ class RulesTests(unittest.TestCase):
     def test_send_uses_tailscale_and_passes_on_exit_code(self):
         self.write("one.txt", b"alpha")
 
-        def fake_tailscale(args):
-            self.assertEqual(args[:3], [executable, "file", "cp"])
-            archive = Path(args[3])
-            self.assertEqual(archive.name, "40k-core-rules-text.zip")
-            self.assertEqual(args[4:], ["windows:"])
-            with ZipFile(archive) as package:
+        def fake_tailscale(args, stdin):
+            self.assertEqual(args, [executable, "file", "cp", "--name", "40k-core-rules-text.zip", "-", "windows:"])
+            with ZipFile(stdin) as package:
                 self.assertEqual(package.read("one.txt"), b"alpha")
             print("device unavailable", file=sys.stderr)
             return subprocess.CompletedProcess(args, 42)
@@ -115,7 +112,7 @@ class RulesTests(unittest.TestCase):
                 which.assert_called_once_with("tailscale")
                 self.assertEqual(code, 42)
                 self.assertIn("device unavailable", errors)
-                self.assertFalse(Path(run.call_args.args[0][3]).exists())
+                self.assertFalse(Path(run.call_args.kwargs["stdin"].name).exists())
 
     def test_unpack_without_a_package_reports_success(self):
         code, output, _ = self.command("unpack")

@@ -125,7 +125,9 @@ class RunTests(ToolTests):
         result = self.run_task("--tool", "qwen")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual([("qwen", 1)], [(r["tool"], r["level"]) for r in self.ledger()])
-        settings = json.loads((self.repo / ".gemma/cline-qwen/settings/providers.json").read_text())["providers"]["ollama"]["settings"]
+        ollama = json.loads((self.repo / ".gemma/cline-qwen/settings/providers.json").read_text())["providers"]["ollama"]
+        self.assertRegex(ollama["updatedAt"], r"^[\d-]+T[\d:]+\.\d{3}Z$")
+        settings = ollama["settings"]
         self.assertEqual((f"http://127.0.0.1:{server.server_port}", "qwen3.5:9b"), (settings["baseUrl"], settings["model"]))
         self.assertIn(".gemma/cline-qwen -m qwen3.5:9b", (self.repo / ".gemma/args").read_text())
 

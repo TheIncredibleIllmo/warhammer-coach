@@ -75,7 +75,8 @@ def send(device):
     with tempfile.TemporaryDirectory() as temp:
         archive = Path(temp) / f"{PACKAGE}.zip"
         pack(archive)
-        return subprocess.run([executable, "file", "cp", str(archive), device + ":"]).returncode
+        with archive.open("rb") as contents:  # on a Mac the app may not read files itself, so it gets the bytes
+            return subprocess.run([executable, "file", "cp", "--name", archive.name, "-", device + ":"], stdin=contents).returncode
 
 
 def made_at(value):
