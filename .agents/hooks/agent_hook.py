@@ -214,7 +214,7 @@ def verify(changed):
     if re.search(r"extractor/.*\.py$", changed, re.MULTILINE):
         jobs.append((ROOT / "extractor", ["python3", "-m", "unittest", "discover", "tests"]))
     if re.search(r"(?:tools|\.agents/hooks)/.*\.py$", changed, re.MULTILINE):
-        jobs.append((ROOT, ["python3", "-m", "unittest", "discover", "tools"]))
+        jobs += [(ROOT / "tools", ["python3", "-m", "unittest", test.stem]) for test in sorted((ROOT / "tools").glob("test_*.py"))]
     with ThreadPoolExecutor() as pool:
         return "\n".join(filter(None, pool.map(lambda job: run_all(*job), jobs)))
 
