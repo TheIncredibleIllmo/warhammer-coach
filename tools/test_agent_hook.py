@@ -15,7 +15,8 @@ for name in [n for n in os.environ if n.startswith("GIT_")]:
 
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = ("army-notes.json", "notes/army-notes.es.json", ".env", "API/.env.local", ".env.production.local", "appsettings.Local.json",
-           "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG")
+           "API/src/Api/appsettings.Development.Local.json", "data/rules.txt", "photo.JPG",
+           "docs/.notes.md.swp", ".SKILL.md.swo")
 PUBLIC = (".env.example", "appsettings.Development.json", "README.md", "src/environment.ts")
 
 

@@ -5,6 +5,8 @@
 *.jpg
 *.jpeg
 *.heic
+# Editor swap files hold the computer's name and paths
+*.sw[a-p]
 .build/
 __pycache__/
 

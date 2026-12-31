@@ -30,3 +30,4 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - "0 tokens" means that the agent never worked: look at its quota before you try again. Nobody buys more.
 - GitHub may refuse GraphQL while REST still answers. Ask rarely, and never in a loop.
 - Codex runs a command whose hook answers "ask": for Codex a guard must refuse. Its project hooks run only when trusted.
+- git add of a folder also takes editor swap files. Read the list of staged files before a commit.
