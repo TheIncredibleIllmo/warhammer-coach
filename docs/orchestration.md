@@ -72,6 +72,33 @@ Measured on 2026-12-30, after the new checks, branch rule and copies were in:
 
 There is no canary run from before these changes, so they are not proven to help. That shows in `drift` after the next 10 tasks of each agent. Until then: one requirement group per task, under 300 words, and a second task instead of a longer one.
 
+## While Copilot is off
+Copilot builds nothing and reviews nothing until its quota returns. Nobody buys more.
+
+| Gap | Instead |
+| :--- | :--- |
+| A second builder | Antigravity in several copies, at most two at once, and Gemma beside them |
+| A second opinion after a miss | Antigravity gets all three tries, then Claude Code takes over |
+| The review a pull request needs | Claude Code reviews and commits on the branch. The pull request waits. The rule is lifted only when the owner says so, for that batch |
+| Antigravity is out of quota too | Gemma for one-file tasks, Claude Code for the rest |
+
+## When something stops halfway
+A closed session, a sleeping Mac or a crashed agent leaves work behind. Look before you start anything new:
+
+| Look | With | Then |
+| :--- | :--- | :--- |
+| Files still claimed | `tools/claims.py` | They free after 30 minutes. `release <file>` only when that agent is gone |
+| A repo still busy | `tools/run_tasks.py` | A lane frees itself when its process ends |
+| Copies left over | `tools/workspace.py list` | Review and merge, then `remove` |
+| Unfinished task | `.gemma/<name>.handoff.md` | Claude Code finishes it, or voids it. It is not handed out a fourth time |
+| Changed files | `git -C <repo> status` | Read them before you keep or drop them |
+| A program still running | your own task ids | Stop only what you started |
+
+## Lessons
+A collision, a wrong check, weak work or a wrong report adds one line to `MEMORY.md` the same day.
+At the end of a feature Claude Code reads it through: a line that a tool now enforces is deleted, a line that
+happened twice becomes a task for a tool. `tools/usage.py drift` says whether it helped.
+
 ## Fresh sessions
 Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. The next session reads it first. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
 

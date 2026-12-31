@@ -17,6 +17,10 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Name exact words of the app only after looking them up in the code.
 - Ollama cannot parse some of Gemma's edits when the new text is full of mixed quotes: six edits lost in two tasks. No such task for Gemma, and give it the first lines ready to copy.
 
+## Reporting
+- "The app runs" was said of an app that was stopped. Ask it first, then say it.
+- Something was offered as new that the app already had. Look in the code before you propose.
+
 ## Writing tests
 - Dice are random. A test that needs a certain result sets the seed, or repeats until it has one. The runner runs new tests five times; name the fast command in `repeat:`.
 - A page test with a dropdown finds it by role: its label also contains the options.
