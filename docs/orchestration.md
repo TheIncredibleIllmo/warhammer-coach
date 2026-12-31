@@ -45,7 +45,7 @@ flowchart LR
 `tools/run_tasks.py` runs different repos side by side and one repo in order, because two agents would break each other's build. A task spanning repos joins their lanes. When a task fails, later tasks in its lane do not start. Locks in `run_task.py` also hold when tasks are started separately.
 
 ## A copy per task
-Small tasks for different repos run in the project folder. Everything that takes longer, changes `tools/`, or shares a repo with other work gets its own copy:
+`tools/run_tasks.py --copies <one>.md <two>.md` makes the copies itself and runs two tasks at once; then review, commit, merge and remove by hand, as in steps 3 and 4. Small tasks for different repos run in the project folder. Everything that takes longer, changes `tools/`, or shares a repo with other work gets its own copy:
 
 1. `tools/workspace.py add <topic> --agent <owner> --from claude/<batch>` makes git worktrees of all five repos next to the project, on branches `<owner>/<topic>`. It takes seconds.
 2. Start the task in there: `cd ../warhammer-coach-work/<topic> && tools/run_task.py docs/tasks/<topic>.md`. Commit the task file first: a copy only holds what is committed.
@@ -77,7 +77,7 @@ Copilot builds nothing and reviews nothing until its quota returns. Nobody buys 
 
 | Gap | Instead |
 | :--- | :--- |
-| A second builder | Antigravity in several copies, at most two at once, and Gemma beside them |
+| A second builder | `run_tasks.py --copies`: two Antigravity tasks at once, and Gemma beside them |
 | A second opinion after a miss | Antigravity gets all three tries, then Claude Code takes over |
 | The review a pull request needs | Claude Code reviews and commits on the branch. The pull request waits. The rule is lifted only when the owner says so, for that batch |
 | Antigravity is out of quota too | Gemma for one-file tasks, Claude Code for the rest |

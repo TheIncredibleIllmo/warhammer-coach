@@ -40,7 +40,7 @@ Every decision, made. Edge cases: empty, missing, broken.
 - Nothing private in a task: names of files are fine, their content is not.
 
 ## Run
-Two tasks for one repo, or a change to `tools/`: give each its own copy, `docs/orchestration.md#a-copy-per-task`.
+Two tasks for one repo, or a change to `tools/`: `tools/run_tasks.py --copies`, see `docs/orchestration.md#a-copy-per-task`.
 
 `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md` in the background. Go on with something that touches other files, and claim those first with `tools/claims.py take <file>`.
 
