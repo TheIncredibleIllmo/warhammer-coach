@@ -27,6 +27,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Look at how the page really gets there. Two questions come before the attack of a shooting lesson.
 
 ## Tools
+- A local model can loop inside one answer for ten minutes, and tokens are only reported when the answer ends. The runner stops it after 5,000 pieces.
 - Cline drops a settings file it finds invalid and quietly asks the Ollama of this computer. "model not found" for Qwen means that: `updatedAt` must end in `Z`.
 - On a Mac `tailscale file cp` cannot read files itself: hand it the bytes on stdin with `--name`.
 - A canary failed twice because Docker was off, not because of the agent. Before a canary or an integration test: `docker info`.

@@ -146,6 +146,15 @@ class RunTests(ToolTests):
         self.assertEqual(["gemma"], [r["tool"] for r in self.ledger()])
         self.assertIn("Qwen does not answer", self.run_task("--tool", "qwen").stderr)
 
+    def test_a_local_model_that_repeats_itself_is_stopped_and_starts_again(self):
+        self.fake("cline", "if n==1:\n    for _ in range(6000):\n        print('{\"type\": \"agent_event\", \"event\": {\"type\": \"content_start\"}}', flush=True)\n    time.sleep(30)\n"
+                  + DONE + gemma_usage(100))
+        began = time.monotonic()
+        result = self.run_task("--tool", "gemma")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("Session 1: repeating itself", result.stdout)
+        self.assertLess(time.monotonic() - began, 20)
+
     def test_level_two_goes_to_whoever_is_idle(self):
         self.fake("agy", DONE + agy_usage(100))
         self.fake("codex", DONE + codex_usage(100))

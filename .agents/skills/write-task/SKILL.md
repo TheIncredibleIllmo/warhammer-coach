@@ -13,7 +13,7 @@ description: Split a job into tasks for Antigravity, Codex and Gemma, and run th
 
 | Give to | When |
 | :--- | :--- |
-| Gemma | One new file, or up to three edits in one file, each written out word for word |
+| Gemma, Qwen | One new file, or up to three edits in one file, each written out word for word |
 | Codex or Antigravity | A slice, a feature or a fix with a failing test. Leave the tool open and the runner picks |
 | Nobody: do it yourself | Contracts, schema, rules of the game, changes across repos, anything under ten lines |
 

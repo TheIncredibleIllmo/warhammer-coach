@@ -34,6 +34,12 @@ Intel Core i7-10700K, 48 GB RAM, NVIDIA GeForce RTX 3060 12 GB, Windows 11 Pro.
 - OpenCode asks before it acts (`cli.json`, `"permissions": "prompt"`). Keep it that way.
 - Why these models: [local-model-eval.md](local-model-eval.md).
 
+## Rules folder
+The Mac holds the one master of `~/Downloads/40k-core-rules-text`. Change files only there. After a change, `tools/rules.py send <device>` on the Mac packs the folder and sends it with Tailscale from device to device: it is in no cloud and no repo. The package lands in Downloads. `tools/stack.sh up` puts it in place, or by hand: `python tools/rules.py unpack`, and `python tools/rules.py status` to see which one is there. Files of your own are never overwritten without `--replace`.
+
+## Work for the Mac
+Qwen takes one-file tasks from the Mac's runner over Tailscale. The PC needs nothing but Ollama. When it is off, Gemma does them.
+
 ## Start-up
 - At sign-in, `Ollama.lnk` in the Startup folder runs `ollama serve`, and Docker Desktop starts. Nothing starts before someone signs in.
 - No sleep on mains power.
@@ -44,5 +50,4 @@ Intel Core i7-10700K, 48 GB RAM, NVIDIA GeForce RTX 3060 12 GB, Windows 11 Pro.
 | `tools/claims.py`, `run_task.py`, `run_tasks.py` and `usage.py` are Unix only (`fcntl`), and `python3` opens the Microsoft Store stub (Python 3.14 is installed as `python.exe` only) | No agent hooks, no runner and no pre-commit check. Commit on the Mac, or run `git commit` in a Linux container so the check still runs |
 | Cline | `tools/run_task.py` cannot run a local model task here |
 | devtunnel | `tools/tunnel.sh` cannot run here |
-| The owner's rule text (`~/Downloads/40k-core-rules-text`) | Lessons use the invented army; rules questions are answered on the Mac |
-| Tried end to end | `tools/stack.sh up` and a reboot are not tried yet. From the Mac, Ollama answers over Tailscale; SSH is refused until the Mac's key is added |
+| Tried end to end | A reboot is not tried yet. From the Mac, Ollama answers over Tailscale; SSH is refused until the Mac's key is added |

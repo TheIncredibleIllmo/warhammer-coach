@@ -7,7 +7,8 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 | Claude Code (Opus) | Contracts, design, schema, rules of the game, changes across repos, reviews, git, and tasks the runner stops | What others can build | None by script, so it hands out first |
 | Antigravity (Gemini) | UI features, slices, design pages, texts | Design decisions | 300K tokens, 15 minutes. Asks before a commit |
 | Codex (ChatGPT Plus) | API slices with failing tests, texts | Drawings and layout, until tried | 300K tokens, 15 minutes. Tokens are only known when a run ends |
-| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens. New files full of quotation marks | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes |
+| Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens. New files full of quotation marks | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes. Stopped after 5,000 pieces of one answer: it can loop |
+| Qwen 3.5 9B (local, on the gaming PC) | The same as Gemma, at the same time | Until 10 runs are judged: only tasks with an exact recipe | As Gemma. Only when `.gemma/local.json` names the PC and it answers |
 | Claude Sonnet | Stand-in for level 2 when neither of the two is installed, or when chosen | | As Antigravity |
 
 `tools/usage.py report`, 2026-12-30:
@@ -42,7 +43,7 @@ The gaming PC (RTX 3060, 12 GB) was tested on its own, on Ollama 0.40.26:
 Single canary runs, so fewer than 10. The Mac reaches the PC's Ollama over Tailscale (checked 2026-12-31), but the runner is not set up to use it. Details: [local-model-eval.md](local-model-eval.md).
 
 ## Three tries
-A task gets at most three tries. Gemma gets at most two; if its checks still fail and a try remains, level 2 gets the rest. At level 2, if another Antigravity or Codex is installed, the first tool gets at most two tries and the other gets the rest; otherwise the first can use all three. Level 3 stays with Opus. Interruption, or a level 2 or 3 run that hits its budget or writes nothing, stops early. Claude Code takes over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
+A task gets at most three tries. A local model gets at most two; if its checks still fail and a try remains, level 2 gets the rest. At level 2, if another Antigravity or Codex is installed, the first tool gets at most two tries and the other gets the rest; otherwise the first can use all three. Level 3 stays with Opus. Interruption, or a level 2 or 3 run that hits its budget or writes nothing, stops early. Claude Code takes over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
 
 ## Lanes
 ```mermaid
@@ -72,7 +73,7 @@ flowchart LR
 3. Review and commit in the copy, then join the branch from the project folder: `git merge <owner>/<topic>`.
 4. `tools/workspace.py remove <topic>`. It refuses while something in there is saved nowhere else.
 
-All copies share one ledger, one list of agents without quota, and one lane for Gemma. Claims and the other lanes belong to each copy, so two agents never wait for each other's files. Tried for real on 2026-12-30: two Antigravity tasks in the same repo at the same time, joined without a conflict.
+All copies share one ledger, one list of agents without quota, one lane for Gemma and one for Qwen. Up to four copies work at once: one for each builder. A task without a chosen tool goes to whoever is idle. Claims and the other lanes belong to each copy, so two agents never wait for each other's files. Tried for real on 2026-12-30: two Antigravity tasks in the same repo at the same time, joined without a conflict.
 
 ## Drift and canaries
 - `tools/usage.py drift` compares the last 10 runs of each agent with everything before. An alarm means a first-try rate under 60%, or tokens per passed task more than doubled. Look at it before you split a job.
@@ -115,7 +116,7 @@ Nobody buys more.
 | A second builder | `run_tasks.py --copies`: two tasks of the other one at once, and Gemma beside them |
 | A second opinion after a miss | The other builder gets all three tries, then Claude Code takes over |
 | The review a pull request needs | Claude Code reviews and commits on the branch. The pull request waits. The rule is lifted only when the owner says so, for that batch |
-| Both builders are out | Gemma for one-file tasks, Claude Code for the rest |
+| Both builders are out | Gemma and Qwen for one-file tasks, Claude Code for the rest |
 
 ## When something stops halfway
 A closed session, a sleeping Mac or a crashed agent leaves work behind. Run `tools/recover.py` in the project folder before you start anything new: it shows everything below and changes nothing.
@@ -132,10 +133,10 @@ A closed session, a sleeping Mac or a crashed agent leaves work behind. Run `too
 ## Lessons
 A collision, a wrong check, weak work or a wrong report adds one line to `MEMORY.md` the same day.
 At the end of a feature Claude Code reads it through: a line that a tool now enforces is deleted, a line that
-happened twice becomes a task for a tool. `tools/usage.py drift` says whether it helped.
+happened twice becomes a task for a tool. `tools/usage.py drift` says whether it helped. A task that writes a test gets the section "Writing tests" in its prompt, whoever does it.
 
 ## Fresh sessions
-Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. The next session reads it first. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
+Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. A hook shows it when a session starts, and `tools/run_task.py` keeps the last eight results in it, so they survive a session that is cut off. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
 
 ## Roles
 A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in three places: a task names one with `role:`, and Claude Code reads the same files as subagents (`.claude/agents`). Codex gets the role through its task.

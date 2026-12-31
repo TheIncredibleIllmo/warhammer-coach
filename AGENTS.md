@@ -50,6 +50,7 @@ Report these as P1:
 | Do | Run |
 | :--- | :--- |
 | Clone or update the four repos | `tools/setup.sh` |
+| Bring the rules folder to another computer | `tools/rules.py send <device>` here, `tools/rules.py unpack` there |
 | Start or stop everything | `tools/stack.sh up`, `tools/stack.sh down` |
 | Show the whole app through a private dev tunnel | `tools/tunnel.sh up`, `tools/tunnel.sh down`, `tools/tunnel.sh status` |
 | Check the API (in `API/`) | `dotnet build`, `dotnet test --project tests/Api.UnitTests` |

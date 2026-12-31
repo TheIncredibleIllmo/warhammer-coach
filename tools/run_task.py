@@ -44,6 +44,8 @@ MAX_TASK_TOKENS = 10_000
 MAX_READ_FILES = 3
 ROTATE_AT = 24_000
 WINDOW_FULL = "window nearly full"
+REPEATING = "repeating itself"
+LONGEST_ANSWER = 5_000  # pieces of one answer. A local model that writes more is in a loop
 QUOTA_USED = "quota used up"
 DID_NOT_START = "did not start"
 OFF_FILE = SHARED / "off.json"
@@ -496,11 +498,16 @@ def run_session(runner, prompt, limits):
     timer.start()
     # Stopping the runner ends the session but not the loop below: the tokens are spent, so they are still counted.
     handlers = {s: signal.signal(s, lambda *_: end("interrupted")) for s in (signal.SIGINT, signal.SIGTERM)}
+    pieces = 0
     for line in process.stdout:
+        calls = len(session.calls)
         try:
             note_call(session, runner.tool, json.loads(line))
         except ValueError:
             continue
+        pieces = pieces + 1 if len(session.calls) == calls else 0
+        if runner.tool in LOCAL and pieces > LONGEST_ANSWER:
+            end(REPEATING)
         if not session.calls or session.ended != "finished":
             continue
         if runner.window and sum(list(session.calls.values())[-1].values()) >= runner.window:

@@ -69,6 +69,7 @@ The app also reads files from `~/Downloads/40k-core-rules-text/<faction>/` each 
 | :--- | :--- |
 | `army-lists/*.txt` | The list, exported from the official app |
 | `datasheets/*.txt` | One unit each |
+| `army-notes.json`, key `examples` | Optional. One small case per ability of a datasheet, by its printed name: `text`, and at most one of `dice`, `bars` and `distance`. Abilities of the core rules get theirs from the code |
 | `army-notes.es.json` | Optional. The same notes in Spanish. Without it, Spanish shows the English ones |
 | `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`), `stratagems` (same fields as `Stratagem.cs`), and `abilities` (name of an ability on the datasheet, then our plain words) |
 
