@@ -21,6 +21,26 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 
 Fewer than 10 runs are too few to decide on, and each tool got different work. See [routing](token-control.md#levels-and-limits) for how the runner chooses.
 
+## Local model
+Tested on the Mac on 2026-12-31, 12 runs each, four small Python tasks:
+
+| Setup | Passed | Note |
+| :--- | ---: | :--- |
+| Ollama, `gemma4:12b` | 12 | **Chosen.** Five broken editor calls, all retried |
+| llama.cpp, Gemma 4 12B | 10 | No broken tool calls |
+| llama.cpp, Qwen3-Coder 30B (3-bit) | 10 | Fast, but left a one-line bug or changed more than asked, and wrote outside its copy |
+
+Qwen3-Coder on Ollama was not run: with our model file, 1 of 10 first tool calls was read as one.
+
+The gaming PC (RTX 3060, 12 GB) was tested on its own, on Ollama 0.40.26:
+
+| Model | Used for | Result there |
+| :--- | :--- | :--- |
+| `qwen3.5:9b` | OpenCode, interactive work | 13 of 13 tool calls, `edge-test` passed, 6.2 GB of video memory |
+| `gemma4:12b` | Level 1 runner tasks | 13 of 13 tool calls. Needs a large output limit (12288), about 10 GB |
+
+Single canary runs, so fewer than 10. The Mac reaches the PC's Ollama over Tailscale (checked 2026-12-31), but the runner is not set up to use it. Details: [local-model-eval.md](local-model-eval.md).
+
 ## Three tries
 A task gets at most three tries. Gemma gets at most two; if its checks still fail and a try remains, level 2 gets the rest. At level 2, if another Antigravity or Codex is installed, the first tool gets at most two tries and the other gets the rest; otherwise the first can use all three. Level 3 stays with Opus. Interruption, or a level 2 or 3 run that hits its budget or writes nothing, stops early. Claude Code takes over from `.gemma/<name>.handoff.md`. A task is never handed out a fourth time.
 
@@ -80,7 +100,7 @@ There is no canary run from before these changes, so they are not proven to help
 | Runner: `tools/run_task.py` hands tasks to Codex, counts tokens, notices a used-up quota | Built. The quota message is a guess until one is seen |
 | Guard: `.codex/` and `agent_hook.py`, tried for real: a claimed file and a commit were refused | Done |
 | Baseline: `tools/canaries.py run --tool codex` | Done 2026-12-30: 5 of 5, each on the first try in its latest run. 65K to 344K tokens with cached ones |
-| Review: Claude reviews every pull request (the owner, 2026-12-30), in `pull-request.yml` of all five repos | Needs the secret `CLAUDE_CODE_OAUTH_TOKEN` in each repo |
+| Review: Claude reviews every pull request (the owner, 2026-12-30), in `pull-request.yml` of all five repos | Done: each repo has the secret `CLAUDE_CODE_OAUTH_TOKEN` |
 
 Codex does not support a hook that asks: it runs the command anyway. So its guard refuses a commit or a push.
 The reviews use the usage limits of the owner's Claude plan. Out of usage, the check fails: run it again later.
@@ -181,6 +201,7 @@ flowchart TB
 | A commit contains a file another agent is changing | Refused |
 | `run_task.py` gets a task whose files are in use | It does not start |
 | A scripted task edits outside its `edit` list | Refused. What still slips through is undone, except another agent's files |
+| A scripted task writes outside its project folder, also into the real project from a copy | Refused by the file tools. Shell commands can still do it |
 | An agent crashes | Its claims end after 30 minutes, or at once with `tools/claims.py release <file>` |
 
 `tools/claims.py` lists who is changing what. For parallel work in one repo use [a copy per task](#a-copy-per-task): claims stop two agents from overwriting a file, not from making changes that do not fit together. The build and tests at each commit catch those.

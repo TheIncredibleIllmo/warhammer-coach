@@ -134,6 +134,8 @@ def collision(agent, event):
     if not files and not commands(args):
         return ""
     if os.environ.get("COACH_OWNER") and files:
+        if away := [f for f in files if not Path(f).is_relative_to(ROOT)]:
+            return f"Outside the project: {', '.join(away)}. Write only inside {ROOT}."
         mine = claims.held(owner)
         outside = [f for f in claims.inside(files) if not any(claims.overlap(f, m) for m in mine)]
         if mine and outside:

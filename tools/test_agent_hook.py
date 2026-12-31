@@ -182,6 +182,34 @@ class GuardTests(HookTests):
         self.assertIn("hard reset", self.decision("git reset --hard"))
 
 
+class OutsideTests(HookTests):
+    """A task agent works in one folder. A copy of the project is such a folder: the real one is outside it."""
+
+    TASK = {"COACH_OWNER": "task:t:1"}
+
+    def write_call(self, path, env=None):
+        return self.ask({"session_id": "s", "tool_name": "Write", "tool_input": {"file_path": path}}, env=env)
+
+    def test_a_task_may_not_write_outside_its_project(self):
+        outside = self.repo.parent / "elsewhere.py"
+        for path in (str(outside), "../elsewhere.py"):
+            with self.subTest(path):
+                self.assertIn("Outside the project", self.write_call(path, self.TASK))
+
+    def test_clines_editor_is_stopped_too(self):
+        event = {"taskId": "y", "tool_call": {"name": "editor", "input": {"path": str(self.repo.parent / "elsewhere.py")}}}
+
+        self.assertTrue(json.loads(self.hook("cline", "pre", event=event, env=self.TASK).stdout)["cancel"])
+
+    def test_a_task_may_still_read_outside(self):
+        event = {"session_id": "s", "tool_name": "Read", "tool_input": {"file_path": str(self.repo.parent / "elsewhere.py")}}
+
+        self.assertEqual("", self.ask(event, env=self.TASK))
+
+    def test_a_session_with_the_owner_may_write_outside(self):
+        self.assertEqual("", self.write_call(str(self.repo.parent / "elsewhere.py")))
+
+
 class CollisionTests(HookTests):
     """Two Claude sessions, "one" and "two", in the same folder."""
 

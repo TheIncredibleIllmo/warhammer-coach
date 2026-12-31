@@ -31,3 +31,5 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - GitHub may refuse GraphQL while REST still answers. Ask rarely, and never in a loop.
 - Codex runs a command whose hook answers "ask": for Codex a guard must refuse. Its project hooks run only when trusted.
 - git add of a folder also takes editor swap files. Read the list of staged files before a commit.
+- A copy of the project is not a sandbox: a model wrote into the real one by absolute path. The guard now refuses it for file tools, not for shell commands.
+- Cline ends the whole session when a hook refuses a call, and does not show the model why.
