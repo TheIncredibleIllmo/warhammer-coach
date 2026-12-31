@@ -500,6 +500,29 @@ class RunTests(ToolTests):
         self.assertIn("Claude Code takes over.", result.stdout)
         self.assertIn("Claude Code takes it over", result.stderr)
 
+    def test_no_sonnet_when_quota_is_used_up(self):
+        from datetime import datetime, timedelta, timezone
+        off_file = self.repo / ".gemma/off.json"
+        off_file.parent.mkdir(exist_ok=True)
+        future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
+        off_file.write_text(json.dumps({"copilot": future, "antigravity": future}))
+        result = self.run_task("--level", "2")
+
+        self.assertEqual(1, result.returncode)
+        self.assertIn("Claude Code takes over.", result.stdout)
+        self.assertEqual([], self.ledger())
+        self.assertFalse((self.top / "claude.count").exists())
+
+    def test_sonnet_runs_when_neither_level_two_tool_is_installed(self):
+        self.env["AGY_BIN"] = str(self.top / "no-agy")
+        self.env["COPILOT_BIN"] = str(self.top / "no-copilot")
+        self.fake("claude", DONE + say({"type": "assistant", "session_id": "s", "message": {"id": "m", "usage": {"output_tokens": 5}}}))
+        result = self.run_task("--level", "2")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        [run] = self.ledger()
+        self.assertEqual(("claude", "sonnet", 2, True), (run["tool"], run["model"], run["level"], run["passed"]))
+
     def test_a_broken_off_file_stops_nothing(self):
         off_file = self.repo / ".gemma/off.json"
         off_file.parent.mkdir(exist_ok=True)
