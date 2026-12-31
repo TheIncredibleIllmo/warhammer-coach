@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
 """One hook for every agent: agent_hook.py <claude|codex|agy|cline|git> <pre|post|stop|commit>.
-
-Copilot reads .claude/settings.json and speaks the same format, so it arrives as "claude". COPILOT_CLI tells them apart.
 """
 import json
 import os
@@ -34,7 +32,7 @@ DENY = {
     START + r"docker\s+(?:volume\s+(?:rm|prune)|system\s+prune|compose\s+down\b[^;&|\n]*\s-v)": "deleting Docker data",
     START + r"dotnet\s+ef\s+database\s+drop": "dropping the database",
 }
-CLAUDE_FORMAT = ("claude", "copilot", "codex")
+CLAUDE_FORMAT = ("claude", "codex")
 PUSH = GIT + r"push\b"
 COMMIT = GIT + r"commit\b"
 SECRET = re.compile(r"(?:^|[/\s])(?:\.env(?!\.example)(?:\.\w+)*|appsettings\.(?:\w+\.)*\w*Local\.json)(?=$|\s)", re.IGNORECASE)
@@ -237,11 +235,6 @@ def stop(agent, event):
     return {"decision": "block" if agent in CLAUDE_FORMAT else "continue", "reason": failure}
 
 
-def caller(agent):
-    """Copilot speaks the same format as Claude; COPILOT_CLI tells them apart."""
-    return "copilot" if agent == "claude" and os.environ.get("COPILOT_CLI") else agent
-
-
 def commit():
     """Runs in the repo that is being committed: the shared one, or one of the four inside it."""
     folder = Path.cwd().resolve().relative_to(ROOT)
@@ -253,7 +246,7 @@ def commit():
     import claims
 
     session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    owner = os.environ.get("COACH_OWNER") or f"{caller('claude')}:{session[-12:]}"
+    owner = os.environ.get("COACH_OWNER") or f"claude:{session[-12:]}"
     with claims.opened() as live:
         if found := claims.taken(live, owner, staged):
             sys.exit(claims.refusal(found))
@@ -262,7 +255,7 @@ def commit():
 
 
 if __name__ == "__main__":
-    agent, name = caller(sys.argv[1]), sys.argv[2]
+    agent, name = sys.argv[1], sys.argv[2]
     if name == "commit":
         commit()
     else:

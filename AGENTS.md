@@ -29,7 +29,7 @@ Codex starts in this folder. Before you change `API/`, `UI/`, `e2e/` or `extract
 
 ## Pull requests
 - `main` only changes through a pull request. Auto-merge is on by default.
-- It merges when the pipeline is green, Copilot has reviewed the newest commit, and every conversation is resolved. Codex's review replaces Copilot's once the check is changed.
+- It merges when the pipeline is green, Claude has reviewed the newest commit (the `review` check), and every conversation is resolved.
 - Fix every high and medium finding before you resolve its conversation. Resolve one without a change only when it is wrong, and say why. Answer low ones too.
 - A contract change: API first, then UI, then e2e.
 

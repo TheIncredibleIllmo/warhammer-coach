@@ -130,8 +130,8 @@ def session_records(tool, session, path):
 
 
 def record_session(tool, event):
-    if os.environ.get("COACH_SCRIPTED") or os.environ.get("COPILOT_CLI"):
-        return  # run_task.py logs its own runs, and Copilot in a terminal keeps no transcript we can read
+    if os.environ.get("COACH_SCRIPTED"):
+        return  # run_task.py logs its own runs
     session = event.get("session_id") or event.get("conversationId")
     path = Path(event.get("transcript_path") or event.get("transcriptPath") or "")
     if session and path.is_file():

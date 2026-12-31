@@ -17,6 +17,6 @@ description: Open pull requests with auto-merge, answer the reviewer's findings 
    | Wrong | Say why, with the line that shows it |
 
 5. **Answer and resolve** each one: `tools/answer.sh <repo> <pr> <comment> "<what you did, and the commit>"`. Only after the fix is pushed.
-6. **After a push** the reviewer looks again (Copilot until Codex's review takes over, see `docs/automation.md`). Use `python3 tools/prs.py` to look for new findings until it is merged.
+6. **After a push** Claude reviews again. Use `python3 tools/prs.py` to look for new findings until it is merged.
 
 Never loosen a check to get something through. If a check itself is broken, repair it in its own pull request.

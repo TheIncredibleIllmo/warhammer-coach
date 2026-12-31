@@ -80,11 +80,12 @@ There is no canary run from before these changes, so they are not proven to help
 | Runner: `tools/run_task.py` hands tasks to Codex, counts tokens, notices a used-up quota | Built. The quota message is a guess until one is seen |
 | Guard: `.codex/` and `agent_hook.py`, tried for real: a claimed file and a commit were refused | Done |
 | Baseline: `tools/canaries.py run --tool codex` | Done 2026-12-30: 5 of 5, each on the first try in its latest run. 65K to 344K tokens with cached ones |
-| Review: see what Codex posts on a pull request with findings, without, and without quota | To try on one repo |
-| Merge gate: the required check waits for Codex instead of Copilot, in all five repos | After that. Needs the owner's yes |
+| Review: Claude reviews every pull request (the owner, 2026-12-30), in `pull-request.yml` of all five repos | Needs the secret `CLAUDE_CODE_OAUTH_TOKEN` in each repo |
 
 Codex does not support a hook that asks: it runs the command anyway. So its guard refuses a commit or a push.
-On GitHub Codex flags only P0 and P1 findings, so a medium one can slip through: review as before.
+The reviews use the usage limits of the owner's Claude plan. Out of usage, the check fails: run it again later.
+A fork or Dependabot pull request fails the check, because it gets no secret.
+A pull request can change its own copy of the check, so read a change to `pull-request.yml` yourself.
 
 ## When a tool is out of quota
 Nobody buys more.
@@ -151,7 +152,7 @@ flowchart TB
   review -->|findings| fix[Author fixes] --> review
   review -->|clean| commit[Local commit in that repo, hooks check again]
   commit --> push{{Owner approves the push}}
-  push --> pr[Pull request, auto-merge on] --> gate[Pipeline, review bot, conversations] --> main[main]
+  push --> pr[Pull request, auto-merge on] --> gate[Pipeline, Claude review, conversations] --> main[main]
 ```
 
 The gate is drawn in [architecture.md](architecture.md). Claude Code fixes high and medium findings, then uses `tools/answer.sh <repo> <pr> <comment> "<text>"` to reply and resolve. Use the first comment's ID in the conversation.
