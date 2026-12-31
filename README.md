@@ -29,4 +29,4 @@ This repo holds what the parts share. The code is in four repos of its own.
 | `.agents/` | Skills and hooks shared by Claude Code, Antigravity, Codex and Cline |
 | `.codex/` | Codex's settings, hooks and roles |
 
-Start reading at [docs/product.md](docs/product.md).
+Start reading at [docs/product.md](docs/product.md). The owner's Windows PC: [docs/windows-pc.md](docs/windows-pc.md).
