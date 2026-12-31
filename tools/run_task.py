@@ -345,7 +345,10 @@ COMMANDS = {
     # Personal settings cost tokens and connectors. Hooks on the command line run without trusting the folder,
     # which every copy of the project would need.
     "codex": [os.environ.get("CODEX_BIN", "codex"), "exec", "--json", "--ignore-user-config", "--sandbox", "workspace-write",
-              "--dangerously-bypass-hook-trust", "-c", 'model_reasoning_effort="medium"',
+              "--dangerously-bypass-hook-trust", "--no-subagents", "--web-search", "disabled",
+              # The account's connectors stay without this, and our guard does not watch them.
+              *(a for f in ("apps", "plugins", "browser_use", "computer_use", "image_generation", "goals", "multi_agent")
+                for a in ("--disable", f)), "-c", 'model_reasoning_effort="medium"',
               "-c", codex_hook("PreToolUse", "pre", 10), "-c", codex_hook("PostToolUse", "post", 90)],
 }
 
@@ -459,8 +462,11 @@ def build_prompt(task, runner, handoff):
         scope += f"Read only that file and: {files}. Do not run builds or tests; that is done for you.\nStop as soon as the file is saved."
     else:
         listing = "\n".join(repos.tracked(task.edit)[:150])
+        # Codex has no tool that reads files: told to avoid its shell, it gives up.
+        how = ("Read files with read-only shell commands and change them with apply_patch." if runner.tool == "codex"
+               else "Use your file tools instead of shell commands.")
         scope += (f"Start with: {files}. Read the matching project skill first and nothing you do not need. Do not search the web. "
-                  "The checks run after you finish, so do not run the test suite. Use your file tools instead of shell commands. "
+                  f"The checks run after you finish, so do not run the test suite. {how} "
                   f"Finish with one sentence.\n\nFiles that exist now:\n{listing}")
     return "\n".join(filter(None, [task.role_text, task.text, scope, handoff]))
 

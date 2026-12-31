@@ -426,6 +426,13 @@ class RunTests(ToolTests):
         for flag in ("--json", "--ignore-user-config", "--dangerously-bypass-hook-trust"):
             self.assertIn(flag, argv)
         self.assertNotIn("--trust", argv)
+        off = {argv[i + 1] for i, a in enumerate(argv) if a == "--disable"}
+        # Without this the account's connectors stay, and our guard does not watch them.
+        self.assertLessEqual({"apps", "plugins", "browser_use", "computer_use"}, off)
+        self.assertIn("--no-subagents", argv)  # one task, one agent, one token count
+        self.assertEqual("disabled", argv[argv.index("--web-search") + 1])
+        self.assertNotIn("instead of shell commands", argv[-1])  # Codex reads files only through its shell
+        self.assertIn("apply_patch", argv[-1])
         self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", argv)
         self.assertEqual("workspace-write", argv[argv.index("--sandbox") + 1])
         self.assertEqual("gpt-6.2-sol", argv[argv.index("--model") + 1])
