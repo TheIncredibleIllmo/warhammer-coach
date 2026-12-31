@@ -40,7 +40,15 @@ check_ports() {
   done
 }
 
+# A newer package of the rules folder, sent from the Mac, is put in place first. Without one nothing happens.
+fresh_rules() {
+  for python in python3 python; do
+    if "$python" -c '' 2>/dev/null; then "$python" ../tools/rules.py unpack >&2 || true; return 0; fi
+  done
+}
+
 up() {
+  fresh_rules
   aspire run --detach --non-interactive --nologo --apphost "$apphost" >/dev/null
   for _ in $(seq 1 40); do
     curl -sf -m 1 -o /dev/null http://localhost:5173/api/formats && return 0
