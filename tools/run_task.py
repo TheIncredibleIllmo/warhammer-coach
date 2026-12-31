@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Give a task to the cheapest model likely to pass it, within a budget.
 
-    tools/run_task.py docs/tasks/<name>.md [--level 1|2|3] [--tool antigravity|codex|claude]
+    tools/run_task.py docs/tasks/<name>.md [--level 1|2|3] [--tool gemma|qwen|antigravity|codex|claude]
 
-Level 1: gemma4:12b through Cline, one file.   Level 2: Antigravity, Codex or Claude Sonnet, a slice from a spec.
+Level 1: a local model through Cline, one file: Gemma here, Qwen on the gaming PC when .gemma/local.json names it.   Level 2: Antigravity, Codex or Claude Sonnet, a slice from a spec.
 Level 3: Claude Opus, only when the task says so.
 A task gets three tries: two with the first tool, the last with a stronger or another one. Then Claude Code takes it over.
 A task header may name a `role` from .agents/roles/<name>.md; it leads the prompt and can set the level.
@@ -21,6 +21,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import uuid
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -47,6 +48,10 @@ QUOTA_USED = "quota used up"
 DID_NOT_START = "did not start"
 OFF_FILE = SHARED / "off.json"
 OFF_HOURS = 24
+LOCAL_FILE = SHARED / "local.json"  # {"qwen": {"url": "http://<the PC>:11434"}}. Its address never enters the repo.
+HANDOVER = repos.MAIN / "CONTINUE.md"
+HANDOVER_MARKS = ("<!-- tasks: written by tools/run_task.py -->", "<!-- /tasks -->")
+HANDOVER_LINES = 8
 
 TRIES = 3        # the first one and two more, for the whole task (the owner's rule)
 SAME_TOOL = 2    # after two misses, fresh eyes help more than a third time
@@ -66,6 +71,8 @@ class Runner:
 
 
 GEMMA = Runner("gemma", 1, os.environ.get("WH_MODEL", "gemma4:12b"), sessions=4, seconds=600, window=ROTATE_AT)
+QWEN = Runner("qwen", 1, os.environ.get("COACH_QWEN_MODEL", "qwen3.5:9b"), sessions=4, seconds=600, window=ROTATE_AT)
+LOCAL = {"gemma": GEMMA, "qwen": QWEN}
 ANTIGRAVITY = Runner("antigravity", 2, os.environ.get("COACH_AGY_MODEL", ""), sessions=3, seconds=900, budget=300_000)
 CODEX = Runner("codex", 2, os.environ.get("COACH_CODEX_MODEL", "gpt-6.2-sol"), sessions=3, seconds=900, budget=300_000)
 SONNET = Runner("claude", 2, "sonnet", sessions=3, seconds=900, budget=300_000)
@@ -196,9 +203,43 @@ def mark_off(tool):
     return until.strftime("%Y-%m-%d %H:%M UTC")
 
 
+def qwen_url():
+    """Where the gaming PC answers, or an empty string: not set up, or switched off."""
+    try:
+        url = json.loads(LOCAL_FILE.read_text())["qwen"]["url"].rstrip("/")
+        with urllib.request.urlopen(f"{url}/api/version", timeout=3):
+            return url
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""
+
+
+def busy(tool):
+    """Whether any copy of the project has this tool at work."""
+    try:
+        with open(SHARED / f"{tool}.lane", "a") as lane:
+            fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+
+
+def first_level(records, wanted=None):
+    """The local model that is free. When both are, the one we know least about."""
+    if wanted in LOCAL:
+        return LOCAL[wanted]
+    if not qwen_url():
+        return GEMMA
+    return min(LOCAL.values(), key=lambda r: (busy(r.tool), len(usage.judged(usage.scripted_runs(records, r.tool)))))
+
+
 def available_level2(skip):
+    """Whoever is idle comes first."""
     off = off_tools()
-    return [r for r in (ANTIGRAVITY, CODEX) if r.tool not in skip and r.tool not in off and shutil.which(COMMANDS[r.tool][0])]
+    found = [r for r in (ANTIGRAVITY, CODEX) if r.tool not in skip and r.tool not in off and shutil.which(COMMANDS[r.tool][0])]
+    idle = [r for r in found if not busy(r.tool)]
+    return idle or found
 
 
 def second_level(records, wanted=None, role=None):
@@ -245,14 +286,22 @@ def route(task, records):
 
 def lock_lane(name):
     """Wait for one lane file. The system frees it when the file closes or this process ends."""
-    folder = SHARED if name == "gemma" else WORK  # there is one Gemma for all copies
+    folder = SHARED if name in LOCAL else WORK  # there is one Gemma and one Qwen for all copies
     folder.mkdir(exist_ok=True)
     lane = open(folder / f"{name}.lane", "w")
     try:
         fcntl.flock(lane, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        print(f"Waiting: another task is at work in {'Gemma' if name == 'gemma' else name}.", flush=True)
+        print(f"Waiting: another task is at work in {name.capitalize() if name in LOCAL else name}.", flush=True)
         fcntl.flock(lane, fcntl.LOCK_EX)
+    return lane
+
+
+def at_work(tool):
+    """Show the other copies that this tool is busy. Several may use it at once."""
+    SHARED.mkdir(exist_ok=True)
+    lane = open(SHARED / f"{tool}.lane", "a")
+    fcntl.flock(lane, fcntl.LOCK_SH)
     return lane
 
 
@@ -331,9 +380,10 @@ def codex_hook(event, kind, seconds):
     return f'hooks.{event}=[{{hooks=[{{type="command",command={json.dumps(command)},timeout={seconds}}}]}}]'
 
 
+CLINE = [os.environ.get("CLINE_BIN", "cline"), "--act", "--auto-approve", "true", "--json", "-P", "ollama", "--data-dir"]
 COMMANDS = {
-    "gemma": [os.environ.get("CLINE_BIN", "cline"), "--act", "--auto-approve", "true", "--json",
-              "--data-dir", str(WORK / "cline"), "-P", "ollama"],
+    "gemma": [*CLINE, str(WORK / "cline")],
+    "qwen": [*CLINE, str(WORK / "cline-qwen")],
     # --no-server: the run must see COACH_SCRIPTED, a shared server would not.
     # Nobody can answer a prompt here and one denied command ends the run, so looking around is allowed. Never saved.
     "antigravity": [os.environ.get("AGY_BIN", "agy"), "--no-server", "--sandbox", "--mode", "accept-edits", "--output-format", "stream-json",
@@ -353,15 +403,26 @@ COMMANDS = {
 }
 
 
+def prepare_qwen(url):
+    """Cline has no option for the address of Ollama, so Qwen gets settings of its own."""
+    settings = WORK / "cline-qwen" / "settings"
+    settings.mkdir(parents=True, exist_ok=True)
+    ollama = {"provider": "ollama", "model": QWEN.model, "baseUrl": url, "contextWindow": 32768, "protocol": "openai-chat",
+              "client": "ai-sdk-community", "reasoning": {"enabled": False}}
+    (settings / "providers.json").write_text(json.dumps({
+        "version": 1, "lastUsedProvider": "ollama", "modes": {},
+        "providers": {"ollama": {"settings": ollama, "updatedAt": usage.now(), "tokenSource": "manual"}}}))
+
+
 def command_for(runner, prompt):
-    model = ["-m" if runner.tool == "gemma" else "--model", runner.model] if runner.model else []
-    end = [prompt] if runner.tool in ("gemma", "codex") else ["-p", prompt]
+    model = ["-m" if runner.tool in LOCAL else "--model", runner.model] if runner.model else []
+    end = [prompt] if runner.tool in (*LOCAL, "codex") else ["-p", prompt]
     return [*COMMANDS[runner.tool], *model, *end]
 
 
 def note_call(session, tool, message):
     """Record the usage in one line of a tool's live output, as reported by the tool."""
-    if tool == "gemma":
+    if tool in LOCAL:
         event = message.get("event") or {}
         if event.get("type") == "usage":
             session.calls[len(session.calls)] = {"tokens_in": event.get("inputTokens", 0), "tokens_cached": event.get("cacheReadTokens", 0),
@@ -455,6 +516,19 @@ def run_session(runner, prompt, limits):
 
 # --- one level ------------------------------------------------------------------
 
+def lessons(task):
+    """What earlier tries taught about tests, from MEMORY.md, for a task that writes one."""
+    if not any(is_test_file(e) for e in task.edit):
+        return ""
+    try:
+        text = (ROOT / "MEMORY.md").read_text()
+    except OSError:
+        return ""
+    _, _, rest = text.partition("## Writing tests\n")
+    found = rest.partition("\n## ")[0].strip()
+    return f"\nLessons from earlier tests:\n{found}" if found else ""
+
+
 def build_prompt(task, runner, handoff):
     files = ", ".join(task.read) or "nothing else"
     scope = f"\nEdit only {', '.join(task.edit)}. "
@@ -468,7 +542,7 @@ def build_prompt(task, runner, handoff):
         scope += (f"Start with: {files}. Read the matching project skill first and nothing you do not need. Do not search the web. "
                   f"The checks run after you finish, so do not run the test suite. {how} "
                   f"Finish with one sentence.\n\nFiles that exist now:\n{listing}")
-    return "\n".join(filter(None, [task.role_text, task.text, scope, handoff]))
+    return "\n".join(filter(None, [task.role_text, task.text, lessons(task), scope, handoff]))
 
 
 def write_handoff(task, session, failure):
@@ -605,7 +679,7 @@ def climb(task, options, start):
     if options.canary and options.tool and level == 2:
         runner = {"claude": SONNET, "codex": CODEX, "antigravity": ANTIGRAVITY}[options.tool]
     else:
-        runner = {1: replace(GEMMA, window=options.window), 2: second_level(records, options.tool, task.role), 3: OPUS}[level]
+        runner = replace(first_level(records, options.tool), window=options.window) if level == 1 else second_level(records, options.tool, task.role) if level == 2 else OPUS
     if not runner:
         return {"id": uuid.uuid4().hex, "at": usage.now(), "kind": kind, "tool": options.tool,
                 "model": "unknown", "task": task.name, "role": task.role, "level": level,
@@ -621,12 +695,13 @@ def climb(task, options, start):
         following = None if options.canary else after(runner, records, task)
         if following and following.tool in skip:
             following = None
-        lane = lock_lane("gemma") if runner.level == 1 else None
+        lane = lock_lane(runner.tool) if runner.level == 1 else at_work(runner.tool)
         try:
+            if runner.tool == "qwen":
+                prepare_qwen(qwen_url())
             record, handoff = run_level(runner, task, handoff, min(SAME_TOOL, left) if following else left)
         finally:
-            if lane:
-                lane.close()
+            lane.close()
         stopped = record["stopped"]
         if stopped not in (QUOTA_USED, DID_NOT_START):
             left -= max(record["tries"], 1)
@@ -651,6 +726,25 @@ def climb(task, options, start):
         runner = following
 
 
+def note_result(record):
+    """Keep the newest results in CONTINUE.md, so the next session knows them even when this one is cut off."""
+    start, end = HANDOVER_MARKS
+    where = "" if ROOT == repos.MAIN else f", in the copy {ROOT.name}"
+    state = "passed, not reviewed" if record["passed"] else f"stopped: {record['stopped']}"
+    line = f"- {datetime.now():%Y-%m-%d %H:%M} {record['task']}: {state} ({record['tool']}{where})"
+    SHARED.mkdir(exist_ok=True)
+    with open(SHARED / "handover.lane", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        text = HANDOVER.read_text() if HANDOVER.exists() else "# Continue here\n"
+        before, _, rest = text.partition(start)
+        block, _, after_block = rest.partition(end)
+        old = [x for x in block.splitlines() if x.startswith("- ") and f" {record['task']}: " not in x]
+        lines = "\n".join([line, *old][:HANDOVER_LINES])
+        fresh = HANDOVER.with_suffix(".tmp")
+        fresh.write_text(f"{before.rstrip()}\n\n{start}\n{lines}\n{end}\n{after_block.lstrip()}")
+        fresh.replace(HANDOVER)
+
+
 def check_branches(task):
     """Check the repos of the task before claiming or running anything."""
     folders = sorted({repos.home(e)[0] for e in task.edit})
@@ -670,7 +764,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("task", type=Path)
     parser.add_argument("--level", type=int, choices=(1, 2, 3), help="start here instead of the cheapest level")
-    parser.add_argument("--tool", choices=("antigravity", "codex", "claude"), help="which tool to use at level 2")
+    parser.add_argument("--tool", choices=(*LOCAL, "antigravity", "codex", "claude"), help="which tool to use; gemma and qwen are level 1")
     parser.add_argument("--window", type=int, default=ROTATE_AT, help="Gemma: start a new session at this size")
     parser.add_argument("--budget", type=int, help="levels 2 and 3: stop at this many fresh tokens")
     parser.add_argument("--check-only", action="store_true", help="only show where the task would go")
@@ -680,9 +774,11 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
 
     task, records = load(options.task), usage.load()
-    level, why = (options.level, "chosen by hand") if options.level else (2, "tool chosen by hand") if options.tool else route(task, records)
+    level, why = (options.level, "chosen by hand") if options.level else (1 if options.tool in LOCAL else 2, "tool chosen by hand") if options.tool else route(task, records)
+    if options.tool == "qwen" and not qwen_url():
+        sys.exit("Qwen does not answer. Is the gaming PC on, and does .gemma/local.json hold its address?")
     if level == 1 and (problem := too_big_for_gemma(task)):
-        sys.exit(f"Too big for Gemma: {problem}. Split it or use --level 2.")
+        sys.exit(f"Too big for a local model: {problem}. Split it or use --level 2.")
     print(f"{task.name}: level {level}, {why}", flush=True)
     if options.check_only:
         return
@@ -696,6 +792,8 @@ def main():
             if not options.no_first_check:
                 first_check(task)
             record, handoff = climb(task, options, (level, why))
+            if not options.canary:
+                note_result(record)
         finally:
             claims.release(owner_of(task))
     finally:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run frozen canary tasks and report their results from the ledger.
 
-    tools/canaries.py run --tool <gemma|antigravity|codex|claude> [<name> ...]
+    tools/canaries.py run --tool <gemma|qwen|antigravity|codex|claude> [<name> ...]
     tools/canaries.py report
 """
 import argparse
@@ -18,7 +18,7 @@ import usage
 import workspace
 
 CANARIES = repos.ROOT / "docs" / "canaries"
-OWNER = {"antigravity": "agy", "claude": "claude", "codex": "codex", "gemma": "gemma"}
+OWNER = {"antigravity": "agy", "claude": "claude", "codex": "codex", "gemma": "gemma", "qwen": "gemma"}
 COMMIT_ID = ["-c", "user.name=canary", "-c", "user.email=canary@localhost"]
 
 
@@ -39,7 +39,7 @@ def find_canaries(names, tool):
             raise ValueError(f"Canary not found: {', '.join(missing)}")
         return paths
     paths = sorted(p for p in CANARIES.glob("*.md") if p.stem != "README")
-    if tool == "gemma":
+    if tool in ("gemma", "qwen"):
         return [p for p in paths if run_task.read_header(p)[0].get("level") == "1"]
     return paths
 
@@ -80,7 +80,7 @@ def format_result(name, record):
 
 def execute_canary(canary, dest, tool):
     before_ids = {r["id"] for r in usage.load()}
-    flag = ["--level", "1"] if tool == "gemma" else ["--tool", tool]
+    flag = ["--level", "1", "--tool", tool] if tool in ("gemma", "qwen") else ["--tool", tool]
     cmd = [sys.executable, str(dest / "tools" / "run_task.py"), str(canary.resolve()), "--canary", *flag]
     env = {**os.environ, "COACH_ROOT": str(dest)}
     proc = subprocess.run(cmd, cwd=dest, env=env, capture_output=True, text=True)
@@ -118,7 +118,7 @@ def cmd_run(tool, names):
     paths = find_canaries(names, tool)
     if not paths:
         return 0
-    workers = 1 if tool == "gemma" else 2
+    workers = 1 if tool in ("gemma", "qwen") else 2
     with ThreadPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(lambda p: run_canary(p, tool), paths))
     for _, line in results:

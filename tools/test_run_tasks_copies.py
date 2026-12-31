@@ -67,8 +67,8 @@ class RunTasksCopiesTests(unittest.TestCase):
         self.assertIn(f"first: passed ({self.root / 'first'})", text)
         self.assertIn(f"second: passed ({self.root / 'second'})", text)
 
-    def test_never_more_than_two_at_once(self):
-        files = [self.task_file(f"t{i}") for i in range(4)]
+    def test_one_copy_for_each_builder_at_once(self):
+        files = [self.task_file(f"t{i}") for i in range(6)]
         lock = threading.Lock()
         active = 0
         peak = 0
@@ -93,7 +93,7 @@ class RunTasksCopiesTests(unittest.TestCase):
             failed = run_tasks.run_copies(files)
 
         self.assertFalse(failed)
-        self.assertLessEqual(peak, 2)
+        self.assertLessEqual(peak, 4)
 
     def test_failed_copy_does_not_stop_others(self):
         bad, good = self.task_file("bad"), self.task_file("good")

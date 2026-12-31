@@ -215,7 +215,7 @@ def table(head, rows):
 def advice(records):
     """What the numbers say about where tasks should start. run_task.py follows the same rules."""
     lines = []
-    for tool in ("gemma", "antigravity", "codex", "copilot", "claude"):
+    for tool in ("gemma", "qwen", "antigravity", "codex", "copilot", "claude"):
         runs = judged(scripted_runs(records, tool))[-20:]
         if len(runs) < ENOUGH_RUNS:
             lines.append(f"- {tool}: {len(runs)} of {ENOUGH_RUNS} runs needed before the routing adapts.")
@@ -292,7 +292,7 @@ def drift(records):
     if not all_scripted:
         return "No scripted runs yet.", False
     rows, alarmed = [], False
-    for tool in ("gemma", "antigravity", "codex", "copilot", "claude"):
+    for tool in ("gemma", "qwen", "antigravity", "codex", "copilot", "claude"):
         tool_runs = [r for r in all_scripted if r["tool"] == tool]
         if not tool_runs:
             continue

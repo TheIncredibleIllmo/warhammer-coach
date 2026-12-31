@@ -6,9 +6,11 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 # Inside a commit hook git names the real repository in GIT_DIR. A test that runs git would change that one.
@@ -95,6 +97,87 @@ class RunTests(ToolTests):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual(("gemma", 1, 13000, 0, 20, True), tuple(run[k] for k in ("tool", "level", "tokens_in", "tokens_cached", "tokens_out", "passed")))
         self.assertNotIn("SECRET-PROMPT", json.dumps(run))
+
+    def qwen_answers(self):
+        """A stand-in for Ollama on the gaming PC."""
+        class Answer(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+
+            def log_message(self, *_):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Answer)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.name_qwen(f"http://127.0.0.1:{server.server_port}")
+        return server
+
+    def name_qwen(self, url):
+        (self.repo / ".gemma").mkdir(exist_ok=True)
+        (self.repo / ".gemma/local.json").write_text(json.dumps({"qwen": {"url": url}}))
+
+    def test_qwen_works_with_the_address_of_the_other_computer(self):
+        server = self.qwen_answers()
+        self.fake("cline", "Path('.gemma/args').write_text(' '.join(sys.argv[1:-1]))\n" + DONE + gemma_usage(100))
+        result = self.run_task("--tool", "qwen")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual([("qwen", 1)], [(r["tool"], r["level"]) for r in self.ledger()])
+        settings = json.loads((self.repo / ".gemma/cline-qwen/settings/providers.json").read_text())["providers"]["ollama"]["settings"]
+        self.assertEqual((f"http://127.0.0.1:{server.server_port}", "qwen3.5:9b"), (settings["baseUrl"], settings["model"]))
+        self.assertIn(".gemma/cline-qwen -m qwen3.5:9b", (self.repo / ".gemma/args").read_text())
+
+    def test_a_small_task_goes_to_the_local_model_that_is_free(self):
+        self.qwen_answers()
+        self.fake("cline", DONE + gemma_usage(100))
+        with open(self.repo / ".gemma/gemma.lane", "w") as lane:
+            fcntl.flock(lane, fcntl.LOCK_EX)
+            self.assertEqual(0, self.run_task().returncode)
+        self.assertEqual(["qwen"], [r["tool"] for r in self.ledger()])
+
+    def test_without_an_answer_from_the_pc_gemma_does_it(self):
+        self.name_qwen("http://127.0.0.1:9")
+        self.fake("cline", DONE + gemma_usage(100))
+        self.assertEqual(0, self.run_task().returncode)
+        self.assertEqual(["gemma"], [r["tool"] for r in self.ledger()])
+        self.assertIn("Qwen does not answer", self.run_task("--tool", "qwen").stderr)
+
+    def test_level_two_goes_to_whoever_is_idle(self):
+        self.fake("agy", DONE + agy_usage(100))
+        self.fake("codex", DONE + codex_usage(100))
+        (self.repo / ".gemma").mkdir(exist_ok=True)
+        with open(self.repo / ".gemma/antigravity.lane", "w") as lane:
+            fcntl.flock(lane, fcntl.LOCK_SH)
+            self.assertEqual(0, self.run_task("--level", "2").returncode)
+        self.assertEqual(["codex"], [r["tool"] for r in self.ledger()])
+
+    def test_results_are_kept_for_the_next_session(self):
+        (self.repo / "CONTINUE.md").write_text("# Continue here\n\n## Goal\nMine.\n")
+        self.fake("cline", DONE + gemma_usage(100))
+        for name in [f"t{n}" for n in range(9)] + ["t8"]:
+            (self.repo / "a.py").write_text("start\n")
+            (self.repo / f"{name}.md").write_text(TASK)
+            subprocess.run([sys.executable, TOOLS / "run_task.py", f"{name}.md"], cwd=self.repo, env=self.env, capture_output=True, check=True)
+        text = (self.repo / "CONTINUE.md").read_text()
+        self.assertIn("## Goal\nMine.", text)
+        lines = [x for x in text.splitlines() if x.startswith("- ")]
+        self.assertEqual([f"t{n}" for n in range(8, 0, -1)], [x.split()[3].rstrip(":") for x in lines])
+        self.assertIn("passed, not reviewed (gemma)", lines[0])
+        self.assertEqual(1, text.count("<!-- /tasks -->"))
+
+    def test_only_a_task_that_writes_a_test_gets_the_lessons_about_tests(self):
+        (self.repo / "MEMORY.md").write_text("# Lessons\n\n## Writing tests\n- Set the seed.\n\n## Tools\n- Not this.\n")
+        self.fake("cline", "Path('.gemma/prompt.txt').write_text(prompt)\n" + DONE + "Path('test_a.py').write_text('done')\n" + gemma_usage(100))
+        self.assertEqual(0, self.run_task().returncode)
+        self.assertNotIn("Set the seed", (self.repo / ".gemma/prompt.txt").read_text())
+        (self.repo / "test.md").write_text(TASK.replace("a.py", "test_a.py"))
+        (self.repo / "test_a.py").unlink(missing_ok=True)
+        subprocess.run([sys.executable, TOOLS / "run_task.py", "test.md"], cwd=self.repo, env=self.env, capture_output=True)
+        prompt = (self.repo / ".gemma/prompt.txt").read_text()
+        self.assertIn("- Set the seed.", prompt)
+        self.assertNotIn("Not this", prompt)
 
     def test_a_full_window_starts_a_new_session_with_the_progress(self):
         self.fake("cline", "if n==1:\n    Path('a.py').write_text('half')\n    " + gemma_usage(25000) + "    time.sleep(30)\n"
