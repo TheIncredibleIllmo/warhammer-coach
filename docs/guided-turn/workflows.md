@@ -27,7 +27,7 @@ Leaving and coming back continues at the same step, with the same dice.
 flowchart LR
   script[Claude: step script] --> rules[rules-checker: every sentence]
   rules --> tests[Claude: failing tests]
-  tests --> build[Antigravity: lesson]
+  tests --> build[Antigravity or Codex: lesson]
   build --> review[Claude: review] --> play[play-tester: screens as a beginner]
   play -->|confusing| build
   play -->|clear| owner[Owner plays]

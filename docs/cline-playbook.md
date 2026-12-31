@@ -20,7 +20,7 @@ Measured on 2026-12-29: a one-file story task peaked at 12.5K tokens and took 80
 ```mermaid
 flowchart TB
   task[docs/tasks/name.md] --> fits{Fits the budget?}
-  fits -->|no| split[Split it, or give it to Antigravity]
+  fits -->|no| split[Split it, or give it to Antigravity or Codex]
   fits -->|yes| run[New Cline session]
   run -->|interrupted| claude[Claude Code takes over]
   run --> watch{Tokens reach 24K?}
