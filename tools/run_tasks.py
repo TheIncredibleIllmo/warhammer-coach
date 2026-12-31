@@ -2,6 +2,7 @@
 """Run several tasks, side by side where they cannot disturb each other.
 
     tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md ...
+    tools/run_tasks.py --copies docs/tasks/<one>.md docs/tasks/<two>.md ...
     tools/run_tasks.py                                               which repos are free right now
 
 Tasks for the same repo run one after the other, in the order given. Different repos run at the same time.
@@ -17,6 +18,8 @@ import repos
 import run_task
 
 SAY = threading.Lock()
+COPIES = threading.Semaphore(2)
+MAKING = threading.Lock()  # two new copies at once would run git on the same repos
 
 
 def say(name, line):
@@ -61,14 +64,63 @@ def run_lane(files, results):
             return
 
 
+def base_branch():
+    branch = repos.git("", "branch", "--show-current").strip()
+    return branch if branch.startswith("claude/") else ""
+
+
+def make_copy(file, base):
+    cmd = [sys.executable, Path(__file__).with_name("workspace.py"), "add", file.stem, "--agent", "claude"]
+    if base:
+        cmd += ["--from", base]
+    with MAKING:
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        return None, (proc.stderr or proc.stdout).strip() or f"exit {proc.returncode}"
+    return Path(proc.stdout.strip()), ""
+
+
+def run_copy(file, base, results):
+    with COPIES:
+        copy, error = make_copy(file, base)
+        if not copy:
+            say(file.stem, f"not started: {error}")
+            results[file] = (f"not started, {error}", None)
+            return
+        cmd = [sys.executable, copy / "tools" / "run_task.py", str(file.resolve())]
+        process = subprocess.Popen(cmd, cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        for line in process.stdout:
+            say(file.stem, line.rstrip())
+        results[file] = ("passed" if process.wait() == 0 else "failed", copy)
+
+
+def run_copies(files):
+    base, results = base_branch(), {}
+    threads = [threading.Thread(target=run_copy, args=(f, base, results)) for f in files]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    lines = []
+    for file in files:
+        status, copy = results.get(file, ("failed", None))
+        lines.append(f"{file.stem}: {status} ({copy})" if copy else f"{file.stem}: {status}")
+    print("\n" + "\n".join(lines))
+    return any(status != "passed" for status, _ in results.values()) or len(results) < len(files)
+
+
 def main():
-    files = [Path(a) for a in sys.argv[1:]]
-    if not files:
+    args = sys.argv[1:]
+    copies = args[:1] == ["--copies"]
+    files = [Path(a) for a in (args[1:] if copies else args)]
+    if not files and not copies:
         run_task.WORK.mkdir(exist_ok=True)
         print("Free: " + (", ".join(free()) or "none, everybody is at work"))
         return
-    if any(not f.is_file() for f in files):
+    if not files or any(not f.is_file() for f in files):
         sys.exit(__doc__)
+    if copies:
+        sys.exit(run_copies(files))
     results = {}
     threads = [threading.Thread(target=run_lane, args=(lane, results)) for lane in lanes(files)]
     for thread in threads:
