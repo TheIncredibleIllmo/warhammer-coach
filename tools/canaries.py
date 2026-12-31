@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run frozen canary tasks and report their results from the ledger.
 
-    tools/canaries.py run --tool <gemma|antigravity|copilot|claude> [<name> ...]
+    tools/canaries.py run --tool <gemma|antigravity|codex|claude> [<name> ...]
     tools/canaries.py report
 """
 import argparse
@@ -18,7 +18,7 @@ import usage
 import workspace
 
 CANARIES = repos.ROOT / "docs" / "canaries"
-OWNER = {"antigravity": "agy", "claude": "claude", "copilot": "copilot", "gemma": "gemma"}
+OWNER = {"antigravity": "agy", "claude": "claude", "codex": "codex", "gemma": "gemma"}
 COMMIT_ID = ["-c", "user.name=canary", "-c", "user.email=canary@localhost"]
 
 

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -35,12 +36,10 @@ def agy_usage(size):
                 "step_update": {"step_index": 1, "usage": {"input_tokens": size, "output_tokens": 5, "cache_read_tokens": 7}}})
 
 
-def copilot_usage(size, credits=2):
-    """Copilot reports its tokens in a file at the end, not in its live output."""
-    model = {"usage": {"inputTokens": size + 7, "cacheReadTokens": 7, "cacheWriteTokens": size, "outputTokens": 5}}
-    report = {"totalNanoAiu": credits * 10**9, "modelMetrics": {"terra": model}}
-    return say({"type": "session.start", "data": {"sessionId": "s1"}}) + \
-        f"Path(sys.argv[sys.argv.index('--usage-output-file') + 1]).write_text(json.dumps({report!r}))\n"
+def codex_usage(size):
+    """Codex reports tokens when a turn ends, and counts the cached ones as input."""
+    used = {"input_tokens": size + 7, "cached_input_tokens": 7, "output_tokens": 5, "reasoning_output_tokens": 0}
+    return say({"type": "thread.started", "thread_id": "s1"}) + say({"type": "turn.completed", "usage": used})
 
 
 class ToolTests(unittest.TestCase):
@@ -60,7 +59,7 @@ class ToolTests(unittest.TestCase):
         self.env = {**os.environ, "COACH_ROOT": str(self.repo), "COACH_HOME": str(self.home)}
         for name in ("COACH_SCRIPTED", "COACH_OWNER", "CLAUDE_CODE_SESSION_ID"):
             self.env.pop(name, None)
-        for tool in ("cline", "agy", "claude", "copilot"):
+        for tool in ("cline", "agy", "claude", "codex"):
             self.fake(tool, "sys.exit('not expected')\n")
 
     def fake(self, tool, body):
@@ -140,10 +139,10 @@ class RunTests(ToolTests):
         self.assertIn("not judged", self.run_tool("usage.py", "report").stdout)
 
     def test_after_three_tries_claude_code_takes_over(self):
-        self.fake("copilot", WRONG)
+        self.fake("codex", WRONG)
         self.fake("agy", WRONG)
-        result = self.run_task("--tool", "copilot")
-        self.assertEqual([("copilot", 2, "antigravity"), ("antigravity", 1, None)],
+        result = self.run_task("--tool", "codex")
+        self.assertEqual([("codex", 2, "antigravity"), ("antigravity", 1, None)],
                          [(r["tool"], r["sessions"], r["escalated_to"]) for r in self.ledger()])
         self.assertIn("Claude Code takes it over", result.stderr)
 
@@ -330,8 +329,8 @@ class RunTests(ToolTests):
         lanes.mkdir(exist_ok=True)
         with open(lanes / "gemma.lane", "w") as busy:
             fcntl.flock(busy, fcntl.LOCK_EX)
-            self.fake("copilot", DONE + copilot_usage(100))
-            self.assertEqual(0, self.run_task("--level", "2", "--tool", "copilot").returncode)  # level 2 does not wait for Gemma
+            self.fake("codex", DONE + codex_usage(100))
+            self.assertEqual(0, self.run_task("--level", "2", "--tool", "codex").returncode)  # level 2 does not wait for Gemma
 
             (self.repo / "a.py").write_text("start\n")
             self.fake("cline", WRONG)
@@ -343,7 +342,7 @@ class RunTests(ToolTests):
             self.assertIn("Waiting: another task is at work in Gemma.", "".join(output))
         out, err = waiting.communicate(timeout=30)
         self.assertEqual(0, waiting.returncode, out + err)
-        self.assertEqual(["copilot", "gemma", "antigravity"], [r["tool"] for r in self.ledger()])
+        self.assertEqual(["codex", "gemma", "antigravity"], [r["tool"] for r in self.ledger()])
 
     def test_a_failed_task_only_stops_the_lane_of_its_own_repo(self):
         subprocess.run(["git", "init", "-q", str(self.repo / "UI")], check=True)
@@ -407,61 +406,69 @@ class RunTests(ToolTests):
 
         self.assertEqual(before, (self.repo / "c.py").read_text())
 
-    def test_copilot_works_from_the_same_task_and_is_logged(self):
-        self.fake("copilot", "assert 'SECRET-PROMPT' in prompt and os.environ['COACH_SCRIPTED']\n" + DONE + copilot_usage(900))
-        result = self.run_task("--tool", "copilot")
+    def test_codex_works_from_the_same_task_and_is_logged(self):
+        self.fake("codex", "assert 'SECRET-PROMPT' in prompt and os.environ['COACH_SCRIPTED']\n" + DONE + codex_usage(900))
+        result = self.run_task("--tool", "codex")
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         run = self.ledger()[0]
-        self.assertEqual(("copilot", "terra", 2, 900, 7, 5, 2, ["s1"], True),
-                         tuple(run[k] for k in ("tool", "model", "level", "tokens_in", "tokens_cached", "tokens_out", "credits", "session_ids", "passed")))
+        self.assertEqual(("codex", "gpt-6.2-sol", 2, 900, 7, 5, ["s1"], True),
+                         tuple(run[k] for k in ("tool", "model", "level", "tokens_in", "tokens_cached", "tokens_out", "session_ids", "passed")))
 
-    def test_an_old_usage_file_is_never_counted_again(self):
-        self.fake("copilot", DONE + copilot_usage(900))
-        self.run_task("--tool", "copilot")
-        (self.repo / "a.py").write_text("start\n")
-        self.fake("copilot", "Path('a.py').write_text('done again')\n")  # stopped before it could report
-        self.run_task("--tool", "copilot")
+    def test_codex_runs_sandboxed_with_our_guard_and_without_personal_settings(self):
+        self.fake("codex", "Path('argv.json').write_text(json.dumps(sys.argv[1:]))\n" + DONE + codex_usage(1))
+        self.run_task("--tool", "codex")
+        argv = json.loads((self.repo / "argv.json").read_text())
 
-        self.assertEqual([900, 0], [run["tokens_in"] for run in self.ledger()])
+        self.assertEqual("exec", argv[0])
+        self.assertIn("SECRET-PROMPT", argv[-1])
+        self.assertNotIn("-p", argv)  # for Codex that names a profile
+        for flag in ("--json", "--ignore-user-config", "--dangerously-bypass-hook-trust"):
+            self.assertIn(flag, argv)
+        self.assertNotIn("--trust", argv)
+        self.assertNotIn("--dangerously-bypass-approvals-and-sandbox", argv)
+        self.assertEqual("workspace-write", argv[argv.index("--sandbox") + 1])
+        self.assertEqual("gpt-6.2-sol", argv[argv.index("--model") + 1])
+        settings = tomllib.loads("\n".join(argv[i + 1] for i, a in enumerate(argv) if a == "-c"))
+        self.assertEqual("medium", settings["model_reasoning_effort"])
+        for event, kind in (("PreToolUse", "pre"), ("PostToolUse", "post")):
+            command = settings["hooks"][event][0]["hooks"][0]["command"]
+            self.assertIn(str(self.repo / ".agents/hooks/agent_hook.py"), command)
+            self.assertTrue(command.endswith(f" codex {kind}"), command)
 
-    def test_a_copilot_usage_file_with_another_shape_leaves_counts_at_zero(self):
-        for report in ({"modelMetrics": []}, {"modelMetrics": {"terra": {"usage": None}}},
-                       {"modelMetrics": {"terra": {"usage": {"inputTokens": "10", "outputTokens": 5}}}}):
-            with self.subTest(report):
-                (self.repo / "a.py").write_text("start\n")
-                self.fake("copilot", DONE + f"Path(sys.argv[sys.argv.index('--usage-output-file') + 1]).write_text(json.dumps({report!r}))\n")
-                result = self.run_task("--tool", "copilot")
-                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                run = self.ledger()[-1]
-                self.assertEqual((0, 0, 0), (run["tokens_in"], run["tokens_cached"], run["tokens_out"]))
-
-    def test_copilot_cli_env_is_set_only_for_copilot(self):
-        self.env["COPILOT_CLI"] = "1"
-        self.fake("copilot", "assert os.environ.get('COPILOT_CLI') == '1'\n" + DONE + copilot_usage(100))
-        self.assertEqual(0, self.run_task("--tool", "copilot").returncode)
-
-        (self.repo / "a.py").write_text("start\n")
-        self.fake("agy", "assert 'COPILOT_CLI' not in os.environ\n" + DONE + agy_usage(100))
-        self.assertEqual(0, self.run_task("--tool", "antigravity").returncode)
-
-    def test_copilot_quota_used_up_turns_it_off_and_hands_over_with_all_tries(self):
-        error = {"type": "session.error", "data": {"errorType": "quota", "errorCode": "quota_exceeded",
-                                                   "statusCode": 402, "message": "SECRET-QUOTA-MSG"}}
-        self.fake("copilot", say(error) + "sys.exit(1)\n")
-        self.fake("agy", f"if n < 3:\n    {WRONG}else:\n    {DONE}" + agy_usage(100))
-        result = self.run_task("--tool", "copilot")
+    def test_a_warning_from_codex_is_not_a_used_up_quota(self):
+        warning = {"type": "item.completed", "item": {"type": "error", "message": "usage limit", "severity": "warning"}}
+        self.fake("codex", say(warning) + DONE + codex_usage(1))
+        result = self.run_task("--tool", "codex")
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        copilot, agy = self.ledger()
-        self.assertEqual(("copilot", "quota used up", None, 0, "antigravity"),
-                         (copilot["tool"], copilot["stopped"], copilot["passed"], copilot["tries"], copilot["escalated_to"]))
+        self.assertFalse((self.repo / ".gemma/off.json").exists())
+
+    def test_codex_tokens_of_every_turn_are_added_and_a_broken_count_is_left_out(self):
+        turn = lambda used: say({"type": "turn.completed", "usage": used})
+        self.fake("codex", DONE + codex_usage(10) + codex_usage(20) + turn(None) + turn({"input_tokens": "9"}))
+        result = self.run_task("--tool", "codex")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        run = self.ledger()[-1]
+        self.assertEqual((30, 14, 10), (run["tokens_in"], run["tokens_cached"], run["tokens_out"]))
+
+    def test_codex_quota_used_up_turns_it_off_and_hands_over_with_all_tries(self):
+        error = {"type": "turn.failed", "error": {"message": "You've hit your usage limit. SECRET-QUOTA-MSG"}}
+        self.fake("codex", say(error) + "sys.exit(1)\n")
+        self.fake("agy", f"if n < 3:\n    {WRONG}else:\n    {DONE}" + agy_usage(100))
+        result = self.run_task("--tool", "codex")
+
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        codex, agy = self.ledger()
+        self.assertEqual(("codex", "quota used up", None, 0, "antigravity"),
+                         (codex["tool"], codex["stopped"], codex["passed"], codex["tries"], codex["escalated_to"]))
         self.assertEqual(("antigravity", 3, True), (agy["tool"], agy["sessions"], agy["passed"]))
-        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("codex is off: its quota is used up. Next try after ", result.stdout)
         self.assertIn("antigravity takes over.", result.stdout)
         off_file = self.repo / ".gemma/off.json"
         off_data = json.loads(off_file.read_text())
-        self.assertEqual(["copilot"], list(off_data.keys()))
+        self.assertEqual(["codex"], list(off_data.keys()))
         self.assertNotIn("SECRET-QUOTA-MSG", result.stdout + result.stderr + json.dumps(self.ledger()) + off_file.read_text())
 
     def test_a_tool_that_is_off_is_skipped_even_when_asked_for_and_retried_after_24_hours(self):
@@ -469,34 +476,34 @@ class RunTests(ToolTests):
         off_file = self.repo / ".gemma/off.json"
         off_file.parent.mkdir(exist_ok=True)
         future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
-        off_file.write_text(json.dumps({"copilot": future}))
+        off_file.write_text(json.dumps({"codex": future}))
         self.fake("agy", DONE + agy_usage(100))
-        result = self.run_task("--tool", "copilot")
+        result = self.run_task("--tool", "codex")
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual(["antigravity"], [r["tool"] for r in self.ledger()])
-        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("codex is off: its quota is used up. Next try after ", result.stdout)
         self.assertIn("antigravity takes over.", result.stdout)
 
         past = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(timespec="seconds")
-        off_file.write_text(json.dumps({"copilot": past}))
+        off_file.write_text(json.dumps({"codex": past}))
         (self.repo / "a.py").write_text("start\n")
-        self.fake("copilot", DONE + copilot_usage(100))
-        result = self.run_task("--tool", "copilot")
+        self.fake("codex", DONE + codex_usage(100))
+        result = self.run_task("--tool", "codex")
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual("copilot", self.ledger()[-1]["tool"])
+        self.assertEqual("codex", self.ledger()[-1]["tool"])
 
     def test_a_tool_that_is_off_without_another_tool_stops_for_claude_code(self):
         from datetime import datetime, timedelta, timezone
         off_file = self.repo / ".gemma/off.json"
         off_file.parent.mkdir(exist_ok=True)
         future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
-        off_file.write_text(json.dumps({"copilot": future, "antigravity": future}))
-        result = self.run_task("--tool", "copilot")
+        off_file.write_text(json.dumps({"codex": future, "antigravity": future}))
+        result = self.run_task("--tool", "codex")
 
         self.assertEqual(1, result.returncode)
-        self.assertIn("copilot is off: its quota is used up. Next try after ", result.stdout)
+        self.assertIn("codex is off: its quota is used up. Next try after ", result.stdout)
         self.assertIn("Claude Code takes over.", result.stdout)
         self.assertIn("Claude Code takes it over", result.stderr)
 
@@ -505,7 +512,7 @@ class RunTests(ToolTests):
         off_file = self.repo / ".gemma/off.json"
         off_file.parent.mkdir(exist_ok=True)
         future = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(timespec="seconds")
-        off_file.write_text(json.dumps({"copilot": future, "antigravity": future}))
+        off_file.write_text(json.dumps({"codex": future, "antigravity": future}))
         result = self.run_task("--level", "2")
 
         self.assertEqual(1, result.returncode)
@@ -515,7 +522,7 @@ class RunTests(ToolTests):
 
     def test_sonnet_runs_when_neither_level_two_tool_is_installed(self):
         self.env["AGY_BIN"] = str(self.top / "no-agy")
-        self.env["COPILOT_BIN"] = str(self.top / "no-copilot")
+        self.env["CODEX_BIN"] = str(self.top / "no-codex")
         self.fake("claude", DONE + say({"type": "assistant", "session_id": "s", "message": {"id": "m", "usage": {"output_tokens": 5}}}))
         result = self.run_task("--level", "2")
 
@@ -526,51 +533,51 @@ class RunTests(ToolTests):
     def test_a_broken_off_file_stops_nothing(self):
         off_file = self.repo / ".gemma/off.json"
         off_file.parent.mkdir(exist_ok=True)
-        for broken in ("{", "[]", '{"copilot": 123}', '{"copilot": "soon"}', '{"copilot": {}}'):
+        for broken in ("{", "[]", '{"codex": 123}', '{"codex": "soon"}', '{"codex": {}}'):
             with self.subTest(broken):
                 (self.repo / "a.py").write_text("start\n")
                 off_file.write_text(broken)
-                self.fake("copilot", DONE + copilot_usage(100))
-                result = self.run_task("--tool", "copilot")
+                self.fake("codex", DONE + codex_usage(100))
+                result = self.run_task("--tool", "codex")
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
 
     def test_a_session_that_did_not_start_hands_over_with_all_tries(self):
-        self.fake("copilot", "")
+        self.fake("codex", "")
         self.fake("agy", f"if n < 3:\n    {WRONG}else:\n    {DONE}" + agy_usage(100))
-        result = self.run_task("--tool", "copilot")
+        result = self.run_task("--tool", "codex")
 
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        copilot, agy = self.ledger()
-        self.assertEqual(("copilot", "did not start", None, 0, 1, "antigravity"),
-                         (copilot["tool"], copilot["stopped"], copilot["passed"], copilot["tries"], copilot["sessions"], copilot["escalated_to"]))
+        codex, agy = self.ledger()
+        self.assertEqual(("codex", "did not start", None, 0, 1, "antigravity"),
+                         (codex["tool"], codex["stopped"], codex["passed"], codex["tries"], codex["sessions"], codex["escalated_to"]))
         self.assertEqual(("antigravity", 3, True), (agy["tool"], agy["sessions"], agy["passed"]))
-        self.assertIn("copilot did not start. antigravity takes over.", result.stdout)
+        self.assertIn("codex did not start. antigravity takes over.", result.stdout)
 
     def test_quota_used_up_does_not_count_against_the_tool_in_the_ledger(self):
-        error = {"type": "session.error", "data": {"errorType": "quota", "errorCode": "quota_exceeded", "statusCode": 402}}
-        self.fake("copilot", say(error) + "sys.exit(1)\n")
+        error = {"type": "error", "message": "You've hit your usage limit."}
+        self.fake("codex", say(error) + "sys.exit(1)\n")
         self.fake("agy", DONE + agy_usage(100))
-        self.run_task("--tool", "copilot")
+        self.run_task("--tool", "codex")
 
         report = self.run_tool("usage.py", "report").stdout
-        self.assertIn("| copilot |", report)
+        self.assertIn("| codex |", report)
         self.assertIn("not judged", report)
 
     def test_level_two_first_tries_the_tool_it_knows_least_about(self):
         self.write_runs(1, True, tool="antigravity", level=2)
-        self.fake("copilot", DONE + copilot_usage(900))
+        self.fake("codex", DONE + codex_usage(900))
         self.run_task("--level", "2")
 
-        self.assertEqual("copilot", self.ledger()[-1]["tool"])
+        self.assertEqual("codex", self.ledger()[-1]["tool"])
 
     def test_level_two_learns_who_is_best_for_each_role(self):
-        for role, cheap in (("tester", "copilot"), ("implementer", "antigravity")):
+        for role, cheap in (("tester", "codex"), ("implementer", "antigravity")):
             self.role(role)
-            for tool in ("copilot", "antigravity"):
+            for tool in ("codex", "antigravity"):
                 self.write_runs(10, True, tool=tool, level=2, role=role, tokens_in=100 if tool == cheap else 500)
-        for role, tool, body in (("tester", "copilot", copilot_usage(9)), ("implementer", "antigravity", agy_usage(9))):
+        for role, tool, body in (("tester", "codex", codex_usage(9)), ("implementer", "antigravity", agy_usage(9))):
             (self.repo / "a.py").write_text("start\n")
-            self.fake("copilot" if tool == "copilot" else "agy", f"Path('a.py').write_text('done {role}')\n" + body)
+            self.fake("codex" if tool == "codex" else "agy", f"Path('a.py').write_text('done {role}')\n" + body)
             self.run_task("--level", "2", task=TASK.replace("edit:", f"role: {role}\nedit:", 1))
 
             self.assertEqual((role, tool), (self.ledger()[-1]["role"], self.ledger()[-1]["tool"]))
@@ -799,11 +806,11 @@ class RunTests(ToolTests):
         self.assertEqual(["gemma"], [r["tool"] for r in self.ledger()])
         self.assertFalse((copy / ".usage").exists())
         self.assertEqual("start\n", (self.repo / "a.py").read_text())
-        self.fake("copilot", copilot_usage(0))
-        off = {"copilot": "2099-01-01T00:00:00+00:00"}
+        self.fake("codex", codex_usage(0))
+        off = {"codex": "2099-01-01T00:00:00+00:00"}
         (self.repo / ".gemma/off.json").write_text(json.dumps(off))
         (copy / "a.py").write_text("start\n")
-        self.assertIn("quota", (r := self.run_task("--tool", "copilot")).stdout + r.stderr)
+        self.assertIn("quota", (r := self.run_task("--tool", "codex")).stdout + r.stderr)
 
     def test_which_files_hold_tests(self):
         code = "import run_task, sys; print([run_task.is_test_file(p) for p in sys.argv[1:]])"
