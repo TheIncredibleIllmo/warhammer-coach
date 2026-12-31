@@ -77,9 +77,9 @@ There is no canary run from before these changes, so they are not proven to help
 | :--- | :--- |
 | Codex CLI installed, signed in with ChatGPT, connected to GitHub | Done |
 | Documents | Done |
-| Runner: `tools/run_task.py` hands tasks to Codex, counts tokens, notices a used-up quota | To build. Until then no task goes to Codex |
-| Guard: `.codex/hooks.json` and `agent_hook.py`, tried for real against a claimed file | To build |
-| Baseline: `tools/canaries.py run --tool codex` | After the runner and guard |
+| Runner: `tools/run_task.py` hands tasks to Codex, counts tokens, notices a used-up quota | Built. The quota message is a guess until one is seen |
+| Guard: `.codex/` and `agent_hook.py`, tried for real: a claimed file and a commit were refused | Done |
+| Baseline: `tools/canaries.py run --tool codex` | Running |
 | Review: see what Codex posts on a pull request with findings, without, and without quota | To try on one repo |
 | Merge gate: the required check waits for Codex instead of Copilot, in all five repos | After that. Needs the owner's yes |
 
@@ -203,14 +203,14 @@ All logic is in `.agents/hooks/agent_hook.py`.
 
 | Check | Claude | Antigravity | Codex | Cline CLI | git |
 | :--- | :-: | :-: | :-: | :-: | :-: |
-| Block destructive commands and secrets | yes | yes | not yet | yes | no |
-| Ask before a push | yes | yes | not yet (will refuse) | yes | no |
-| Ask before a commit | no, it leads | yes | not yet (will refuse) | yes | no |
-| Format edited C#, TypeScript and CSS | yes | yes | not yet | yes | no |
-| Build, lint and test before finishing | yes | yes | not yet | `run_task.py` does it | at commit |
-| Refuse a file another agent is changing | yes | yes | not yet | yes | yes |
+| Block destructive commands and secrets | yes | yes | yes | yes | no |
+| Ask before a push | yes | yes | refuses | yes | no |
+| Ask before a commit | no, it leads | yes | refuses | yes | no |
+| Format edited C#, TypeScript and CSS | yes | yes | yes | yes | no |
+| Build, lint and test before finishing | yes | yes | by hand: yes. Tasks: `run_task.py` | `run_task.py` does it | at commit |
+| Refuse a file another agent is changing | yes | yes | yes | yes | yes |
 | Refuse data files in a commit | no | no | no | no | yes |
-| Log tokens at the end | yes | yes | not yet | `run_task.py` does it | no |
+| Log tokens at the end | yes | yes | `run_task.py` does it | `run_task.py` does it | no |
 
 The guard refuses recognized force push, hard reset, force clean or add, commit with `--no-verify`, recursive force delete, Docker data deletion, database drop, secret files in commands or paths, and generated migration file paths. The commit hook also refuses staged data or secret files.
 

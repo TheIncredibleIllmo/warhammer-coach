@@ -1,7 +1,5 @@
 # Token control
 
-Codex is [replacing Copilot](orchestration.md#from-copilot-to-codex): what this page says about Codex works once its runner is built.
-
 The runner chooses a level unless one is specified, applies its limits, and records the run.
 
 ```mermaid

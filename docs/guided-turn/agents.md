@@ -5,7 +5,7 @@
 | Claude Code | Step script, contract, failing tests, review, git |
 | Antigravity | The lesson, UI tests, stories, end-to-end test |
 | Gemma | One-file extras with an exact recipe and few quotation marks |
-| Codex | API tasks once its [runner](../orchestration.md#from-copilot-to-codex) is built. No task waits for it |
+| Codex | API tasks with a failing test |
 | `rules-checker` | Every new sentence, before and after it is built |
 | `play-tester` (new) | Looks at the screens as a first-time player |
 
