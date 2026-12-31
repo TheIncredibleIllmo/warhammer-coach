@@ -79,7 +79,7 @@ There is no canary run from before these changes, so they are not proven to help
 | Documents | Done |
 | Runner: `tools/run_task.py` hands tasks to Codex, counts tokens, notices a used-up quota | Built. The quota message is a guess until one is seen |
 | Guard: `.codex/` and `agent_hook.py`, tried for real: a claimed file and a commit were refused | Done |
-| Baseline: `tools/canaries.py run --tool codex` | Running |
+| Baseline: `tools/canaries.py run --tool codex` | Done 2026-12-30: 5 of 5, each on the first try in its latest run. 65K to 344K tokens with cached ones |
 | Review: see what Codex posts on a pull request with findings, without, and without quota | To try on one repo |
 | Merge gate: the required check waits for Codex instead of Copilot, in all five repos | After that. Needs the owner's yes |
 
