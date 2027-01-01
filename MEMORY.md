@@ -24,6 +24,9 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - The runner undoes changes outside its task. Generate files such as `schema.d.ts` after the run in that repo, not during it.
 - A contract test of mine broke the lint, so right work failed twice. Lint your own tests before you hand out.
 - Three distances checked by hand matched the code, and both measured from the wrong point. Check a number against the rule that says how to measure it.
+- Every check was green and the owner still found texts that nobody could understand. No check reads like a beginner: `docs/wording.md` is the specification, and a review reads each text aloud, in both languages.
+- Told to avoid one phrase, an agent wrote a stiffer one ("meets the listed requirement (5+)") and changed the test to match. Look at each changed test line first: it shows where the text got worse.
+- A new commit check refused its own author, because the file still held an old problem. Clean the files a new check will read before you switch it on.
 
 ## Reporting
 - "The app runs" was said of an app that was stopped. Ask it first, then say it.
