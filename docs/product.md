@@ -63,12 +63,12 @@ On `/list`, paste an export from the official app. The list stays on the player'
 
 Lessons use the practice army unless the list has at least two known units, with a usable shooting weapon and a usable melee weapon. The page says when this happens.
 
-The app also reads files from `~/Downloads/40k-core-rules-text/<faction>/` each time, never stored in the repo:
+The app also reads `<faction>/` in the owner's private [library](library.md). A changed file counts after a minute:
 
 | File | What |
 | :--- | :--- |
 | `army-lists/*.txt` | The list, exported from the official app |
-| `datasheets/*.txt` | One unit each |
+| `datasheets/*.md` | One unit each |
 | `army-notes.json`, key `examples` | Optional. One small case per ability of a datasheet, by its printed name: `text`, and at most one of `dice`, `bars` and `distance`. Abilities of the core rules get theirs from the code |
 | `army-notes.es.json` | Optional. The same notes in Spanish. Without it, Spanish shows the English ones |
 | `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`), `stratagems` (same fields as `Stratagem.cs`), and `abilities` (name of an ability on the datasheet, then our plain words) |

@@ -9,8 +9,8 @@ flowchart TB
   end
   api -. OpenAPI file at build .-> types[UI types and MSW mocks]
   types -.-> ui
-  books[Your rulebooks<br/>outside the repo] --> extractor[extractor, Python]
-  extractor -. next: import .-> api
+  books[Your rulebooks,<br/>photos and scans] --> extractor[extractor, Python] --> blob[(Library<br/>private Azure storage)]
+  blob --> api
   ollama[Ollama, gemma4:12b] -. next: ask a rule .-> api
 ```
 
@@ -73,3 +73,7 @@ The question is sent without its answer, so the UI cannot get it wrong or leak i
 | Cards live in code, progress in the database | Cards are reviewed and tested like code |
 | Texts of lessons in the API, texts of the app in the UI | Each side owns what it writes. `Accept-Language` keeps them in one language |
 | HTTP only, local only | No certificates to trust. Do not expose it to a network before auth exists |
+| The rules texts live only in a private Blob Storage account | One place for every computer, old versions kept, under one US cent a month. Price: without internet the app has no texts and plays with the practice army. See [library.md](library.md) |
+| Only the class `Library` reads them, and keeps them in memory | One reader to test. An architecture test refuses file access anywhere else |
+| No vector database and no NoSQL | A few hundred texts are compared once, when they change. PostgreSQL can do it if a search field ever comes |
+| The extractor is not behind an API | It uses the text recognition of the Mac, so it cannot run in a container or on the PC |

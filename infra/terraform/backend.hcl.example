@@ -1,0 +1,4 @@
+# Copy to backend.hcl, which is not committed.
+subscription_id      = "<as in terraform.tfvars>"
+resource_group_name  = "rg-whcoach-dev-mxc-001"
+storage_account_name = "<as in terraform.tfvars>"

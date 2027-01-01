@@ -17,6 +17,9 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Name exact words of the app only after looking them up in the code.
 - Ollama cannot parse some of Gemma's edits when the new text is full of mixed quotes: six edits lost in two tasks. No such task for Gemma, and give it the first lines ready to copy.
 
+- A test file that the agent may not edit lacked a `using`, so right work failed twice. Build the test project once, with a stub, before you hand out.
+- The commit check refuses failing tests, so a contract cannot be committed for `--copies`. Run such tasks in the project folder, one lane per repo.
+
 ## Reporting
 - "The app runs" was said of an app that was stopped. Ask it first, then say it.
 - Something was offered as new that the app already had. Look in the code before you propose.
@@ -27,6 +30,8 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Look at how the page really gets there. Two questions come before the attack of a shooting lesson.
 
 ## Tools
+- Two Azure subscriptions of the owner share one name. Name them by id, never by name.
+- A storage decision made in chat was lost. Write a decision into `docs/` the same day.
 - A local model can loop inside one answer for ten minutes, and tokens are only reported when the answer ends. The runner stops it after 5,000 pieces.
 - Cline drops a settings file it finds invalid and quietly asks the Ollama of this computer. "model not found" for Qwen means that: `updatedAt` must end in `Z`.
 - On a Mac `tailscale file cp` cannot read files itself: hand it the bytes on stdin with `--name`.

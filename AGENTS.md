@@ -16,8 +16,8 @@ Shared rulebook for Claude Code, Antigravity, Codex and Cline. Keep it short; de
 Codex starts in this folder. Before you change `API/`, `UI/`, `e2e/` or `extractor/`, read the `AGENTS.md` in it.
 
 ## Always
-- All five repos are public. Never add rules text, datasheets, photos, PDFs or Games Workshop art. Game text stays in `~/Downloads/40k-core-rules-text`.
-- For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ.
+- All five repos are public. Never add rules text, datasheets, photos, PDFs or Games Workshop art. Game text lives only in the owner's private [library](docs/library.md): never in a repo, and no copy on a computer.
+- For rules questions use the `wh40k-rules` skill. Never answer from memory: editions differ, and only the 11th counts.
 - Answers shown to the player are computed or checked in code, never decided by a language model.
 - Branches are `<owner>/<topic>`: `claude/`, `agy/`, `codex/`, `gemma/`. Start from the newest `origin/main`, never from a local `main` or a finished branch. Claude Code creates, joins and removes them; other agents stay on the branch they were given.
 - Never push without the owner's yes. Claude Code may commit locally on a feature branch; other agents ask first.
@@ -50,7 +50,7 @@ Report these as P1:
 | Do | Run |
 | :--- | :--- |
 | Clone or update the four repos | `tools/setup.sh` |
-| Bring the rules folder to another computer | `tools/rules.py send <device>` here, `tools/rules.py unpack` there |
+| Read or change the rules library | `tools/rules.py list`, `cat <name>`, `put <file> <name>`, `check` |
 | Start or stop everything | `tools/stack.sh up`, `tools/stack.sh down` |
 | Show the whole app through a private dev tunnel | `tools/tunnel.sh up`, `tools/tunnel.sh down`, `tools/tunnel.sh status` |
 | Check the API (in `API/`) | `dotnet build`, `dotnet test --project tests/Api.UnitTests` |

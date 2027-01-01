@@ -44,3 +44,10 @@ playwright-report/
 /UI/
 /e2e/
 /extractor/
+
+# Terraform: names of real resources, and its working files
+infra/terraform/terraform.tfvars
+infra/terraform/backend.hcl
+.terraform/
+*.tfstate*
+*.tfplan
