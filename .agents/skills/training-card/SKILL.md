@@ -9,7 +9,7 @@ Read "How we teach" in `docs/product.md` first. In `API/src/Api/Features/`: less
 
 1. Find the rule in `docs/rules-check.md`. If it is not there, check it with `wh40k-rules` and add it, before you write anything. Never use memory: older editions differ.
 2. Numbers are computed by a `Needed` or `Winner` function with a boundary test in `DeckTests.cs`. Only judgement calls are written by hand.
-3. Write the question and the reason in our own words. One idea per card. Never paste rulebook text.
+3. Write the question and the reason in our own words, as in `docs/wording.md`, and run `tools/wording.py` on the file. One idea per card. Never paste rulebook text.
 4. Write each text twice, `T("English", "español")`, with the words of `docs/spanish.md`. The right answer stands at the same place in both, and an option has at most 40 characters.
 5. Give the section number in `Rule`, or the name of the source, so the player can look it up.
 6. Keep keys stable, and never translate one: a changed key forgets the player's progress on that card.

@@ -25,7 +25,7 @@ class HookTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.repo = Path(folder.name).resolve()
-        for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/repos.py", "tools/trim.py"):
+        for name in (".agents/hooks/agent_hook.py", "tools/claims.py", "tools/repos.py", "tools/trim.py", "tools/wording.py"):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, self.repo / name)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("COACH_", "CLAUDE_"))}
@@ -50,12 +50,17 @@ class HookTests(unittest.TestCase):
 
 
 class CommitTests(HookTests):
-    def commit_check(self, name, env=None):
-        self.write(name)
+    def commit_check(self, name, env=None, text="x"):
+        self.write(name, text)
         subprocess.run(["git", "add", "-f", "--", name], cwd=self.repo, check=True)
         result = self.hook("git", "commit", env=env)
         subprocess.run(["git", "rm", "-qf", "--cached", "--", name], cwd=self.repo, check=True)
         return result
+
+    def test_hard_words_for_the_player_are_refused(self):
+        name = "UI/src/i18n/en.ts"
+        self.assertIn('say "dice"', self.commit_check(name, text="a: 'Roll one die.'").stderr)
+        self.assertEqual(0, self.commit_check(name, text="a: 'Roll 1 dice.'").returncode)
 
     def test_private_files_are_refused(self):
         for name in PRIVATE:

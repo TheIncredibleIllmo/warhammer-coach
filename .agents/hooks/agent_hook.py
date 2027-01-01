@@ -215,6 +215,9 @@ def verify(changed):
         jobs.append((ROOT / "extractor", ["python3", "-m", "unittest", "discover", "tests"]))
     if re.search(r"(?:tools|\.agents/hooks)/.*\.py$", changed, re.MULTILINE):
         jobs += [(ROOT / "tools", ["python3", "-m", "unittest", test.stem]) for test in sorted((ROOT / "tools").glob("test_*.py"))]
+    texts = [f for f in re.findall(r"^(?:API/src/.*\.cs|UI/src/i18n/e[ns]\.ts)$", changed, re.MULTILINE) if (ROOT / f).is_file()]
+    if texts:
+        jobs.append((ROOT, [sys.executable, "tools/wording.py", *texts]))
     with ThreadPoolExecutor() as pool:
         return "\n".join(filter(None, pool.map(lambda job: run_all(*job), jobs)))
 

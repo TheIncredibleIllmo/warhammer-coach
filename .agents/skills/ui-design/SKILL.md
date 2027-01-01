@@ -31,8 +31,8 @@ Dark and calm. The player reads this for an hour, often at night beside a table,
 - `MotionConfig reducedMotion="user"` covers Motion. CSS transitions need `motion-reduce`.
 
 ## Words
-- No text in a component: it goes in `src/i18n/en.ts` and `es.ts`. American English, Latin American Spanish with "tú" (`docs/spanish.md`). Spanish is longer, so check the layout in both.
-- Short and plain, for somebody who has never played. Explain a game word the first time it appears on a screen.
+- No text in a component: it goes in `src/i18n/en.ts` and `es.ts`. American English, Mexican Spanish with "tú" (`docs/spanish.md`). Spanish is longer, so check the layout in both.
+- Follow `docs/wording.md` and run `tools/wording.py` on the file: short sentences, "dice" also for one, each game word explained the first time it appears on a screen.
 - Buttons say what happens: "Next step", not "Continue".
 - Errors say what failed and what to do. No blame and no jokes.
 - Explain rules in our own words and name the section with `RuleRef`. Never paste rulebook text.
