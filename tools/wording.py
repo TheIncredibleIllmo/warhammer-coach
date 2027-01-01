@@ -14,7 +14,7 @@ LONGEST = 20  # words in one sentence
 SKIP = ("bin", "obj", "node_modules")
 IN_A_FOLDER = ("*.cs", "en.ts", "es.ts", "army-notes*.json", "battlefield*.json")
 # "die" as a verb follows a plural noun or one of these words. "this die" is a noun again.
-VERB = "".join(rf"(?<!\b{word} )" for word in ("they", "you", "can", "may", "must", "will", "to", "who", "not"))
+VERB = "".join(rf"(?<!\b{word} )" for word in ("they", "you", "can", "may", "must", "will", "could", "would", "should", "might", "to", "who", "not", "never", "people"))
 BANNED = {
     "en": [
         (rf"{VERB}(?<!s )\bdie\b|\bthis die\b", 'say "dice", also for one'),
@@ -67,7 +67,10 @@ def pairs_cs(text):
 
 
 def texts_ts(text):
-    for found in re.finditer(r"""'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`|"((?:[^"\\\n]|\\.)*)"(?!\s*:)""", text):
+    for found in re.finditer(r"""'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`|"((?:[^"\\\n]|\\.)*)\"""", text):
+        # A key stands after { or , and before a colon. The first text of a choice (a ? 'x' : 'y') does not.
+        if text[: found.start()].rstrip()[-1:] in ("", "{", ",") and re.compile(r"\s*:").match(text, found.end()):
+            continue
         yield text.count("\n", 0, found.start()) + 1, re.sub(r"\$(\{[^}]*\})", r"\1", found[1] or found[2] or found[3] or "")
 
 
@@ -109,10 +112,11 @@ def numbers(text):
     return sorted(re.findall(r"\d+", re.sub(r"\{[^{}]*\}", "", text)))
 
 
-def values(text):
-    """Every value shown, such as unit.Move. Words inside a placeholder may differ between the languages."""
-    shown = " ".join(re.findall(r"\{[^{}]*\}", text))
-    return set(re.findall(r"\b[a-z]\w*(?:\.\w+)+", re.sub(r'"[^"]*"', "", shown)))
+def missing_values(text, other):
+    """Values shown in one language, such as {count} or unit.Move, that the other one does not use at all."""
+    shown, used = (re.sub(r'"[^"]*"', "", " ".join(re.findall(r"\{[^{}]*\}", t))) for t in (text, other))
+    names = re.findall(r"\{(\w+)(?::\w+)?\}", shown) + re.findall(r"\b[a-z]\w*(?:\.\w+)+", shown)
+    return set(names) - set(re.findall(r"\w+", used)) - set(re.findall(r"\b[a-z]\w*(?:\.\w+)+", used))
 
 
 def check(path):
@@ -123,7 +127,7 @@ def check(path):
     for place, english, spanish in pairs:
         if numbers(english) != numbers(spanish):
             yield f"{path}:{place} the two languages have different numbers\n    {english}\n    {spanish}"
-        elif values(english) != values(spanish):
+        elif missing_values(english, spanish) or missing_values(spanish, english):
             yield f"{path}:{place} the two languages show different values\n    {english}\n    {spanish}"
 
 

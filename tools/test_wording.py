@@ -24,7 +24,7 @@ class WordingTests(unittest.TestCase):
                 self.assertEqual(1, len(list(problems(language, text))))
 
     def test_leaves_good_wording_alone(self):
-        for language, text in (("en", "Roll 1 dice. Add 1 to the roll."), ("en", "The soldiers die in the story."), ("en", "A unit dies before the next phase."), ("en", "Your models can die here."), ("es", "Tira 1 dado. Suma 1."),
+        for language, text in (("en", "Roll 1 dice. Add 1 to the roll."), ("en", "The soldiers die in the story."), ("en", "A unit dies before the next phase."), ("en", "Your models can die here."), ("en", "They could die."), ("en", "People die in a war."), ("es", "Tira 1 dado. Suma 1."),
                                ("en", "tea " * 19 + "tea. " + "tea " * 19 + "tea."), ("en", "Hits on {die} or more.")):
             with self.subTest(text=text):
                 self.assertEqual([], list(problems(language, text)))
@@ -34,6 +34,11 @@ class WordingTests(unittest.TestCase):
             "A.cs": ('T("Roll 2 dice.", "Tira 3 dados.")', 1),
             "en.ts": ("a: 'Roll one die', b: (n: number) => `${n} dice`", 1),
             "en.double.ts": ("a: \"It isn't one die\", \"die\": 'Tea'", 1),
+            "en.key.ts": ("{ 'die': 'Tea', \"die\": 'Tea' }", 0),
+            "en.choice.ts": ("a: one ? 'Roll one die' : \"Roll a die\"", 2),
+            "en.first.ts": ('a: one ? "Roll one die" : two', 1),
+            "E.cs": ('T($"{Count(fallen, "model")} fall{(fallen == 1 ? "s" : "")}.", $"Caen: {fallen}.")', 0),
+            "D.cs": ('T($"Roll {count} dice.", $"Tira {total} dados.")', 1),
             "es.ts": ("a: 'Tira un dado'", 0),
             "B.cs": ('T($"Moves {unit.Move}.", $"Mueve {unit.Wounds}.")', 1),
             "C.cs": ('T($"{Count(hits.Total, "hit")}.", $"{Count(hits.Total, "impacto")}.")', 0),
