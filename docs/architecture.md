@@ -72,7 +72,7 @@ The question is sent without its answer, so the UI cannot get it wrong or leak i
 | OpenAPI file is the contract | The back end, the UI and three different agents can work apart; a mismatch fails `npm run api:check` at commit, and the end-to-end pipeline |
 | Cards live in code, progress in the database | Cards are reviewed and tested like code |
 | Texts of lessons in the API, texts of the app in the UI | Each side owns what it writes. `Accept-Language` keeps them in one language |
-| HTTP only, local only | No certificates to trust. Do not expose it to a network before auth exists |
+| HTTP only, local only | No certificates to trust. Shown outside the computer only through a private dev tunnel (`tools/tunnel.sh`) that needs a GitHub sign-in. Never anonymous, and no open network before auth exists |
 | The rules texts live only in a private Blob Storage account | One place for every computer, old versions kept, under one US cent a month. Price: without internet the app has no texts and plays with the practice army. See [library.md](library.md) |
 | Only the class `Library` reads them, and keeps them in memory | One reader to test. An architecture test refuses file access anywhere else |
 | No vector database and no NoSQL | A few hundred texts are compared once, when they change. PostgreSQL can do it if a search field ever comes |

@@ -35,7 +35,7 @@ Intel Core i7-10700K, 48 GB RAM, NVIDIA GeForce RTX 3060 12 GB, Windows 11 Pro.
 - Why these models: [local-model-eval.md](local-model-eval.md).
 
 ## Rules library
-The rules texts live in the owner's private [library](library.md), the same one for every computer. Nothing is copied to the PC. It needs the Azure CLI, one `az login`, and the settings file named there.
+The rules texts live in the owner's private [library](library.md), the same one for every computer. Nothing is copied to the PC on purpose. Copies made before the library must be deleted by hand: the rules folder and the two zips in Downloads. It needs the Azure CLI, one `az login`, and the settings file named there. Over SSH the Azure CLI cannot use the desktop sign-in, so run `tools/rules.py` in a desktop window.
 
 ## Work for the Mac
 Qwen takes one-file tasks from the Mac's runner over Tailscale. The PC needs nothing but Ollama. When it is off, Gemma does them.
@@ -49,5 +49,6 @@ Qwen takes one-file tasks from the Mac's runner over Tailscale. The PC needs not
 | :--- | :--- |
 | `tools/claims.py`, `run_task.py`, `run_tasks.py` and `usage.py` are Unix only (`fcntl`), and `python3` opens the Microsoft Store stub (Python 3.14 is installed as `python.exe` only) | No agent hooks, no runner and no pre-commit check. Commit on the Mac, or run `git commit` in a Linux container so the check still runs |
 | Cline | `tools/run_task.py` cannot run a local model task here |
-| devtunnel | `tools/tunnel.sh` cannot run here |
-| Tried end to end | A reboot is not tried yet. From the Mac, Ollama and SSH answer over Tailscale. `az` cannot use the desktop sign-in over SSH, so run `tools/rules.py` on the PC itself |
+| devtunnel | `tools/tunnel.sh` runs on the Mac. Its address is private: a GitHub sign-in is needed |
+| Library count | Not yet confirmed on this PC: `(python tools\rules.py list).Count` should print 166. A run printed 15 |
+| Tried end to end | A reboot is not tried yet. From the Mac, Ollama and SSH answer over Tailscale. SSH logs in with a key from the Mac only (`ssh gaming-pc`). `az` cannot use the desktop sign-in over SSH, so run `tools/rules.py` on the PC itself |
