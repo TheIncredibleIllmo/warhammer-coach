@@ -5,7 +5,6 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 
 ## Collisions
 - A script changed files without a claim, and the runner put the old version back. Claim first: `tools/claims.py take <file>`.
-- A command that switches or merges a branch is refused while an agent works in any repo it might touch. Run it alone, with `git -C <repo>`.
 - A pipeline and the local app need the same ports. Before `tools/stack.sh e2e`, look whether a pipeline runs.
 - The UI commit check compares its types with the API folder as it is checked out. Put both folders on matching branches first.
 - Two commits at the same moment made a `tools` test fail: it compares the temp folder before and after. Commit one repo after the other.
@@ -26,7 +25,8 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 
 ## Reporting
 - A check piped into `tail` hid its failure, the commit was refused, and a finding was answered and resolved anyway. Auto-merge took the old code. Answer only after the fix shows on the pushed branch.
-- The pull request review skips documents that come with code, and failed three times on 24 files. Documents get their own pull request.
+- The pull request review skips documents that come with code, and failed three times on 24 files. Of 30 files it skipped 16: stories, mocks, texts. Documents get their own pull request, and each one stays under 15 files: cut it in stacked parts before the first push. To hold one back, turn auto-merge off after every push, because a workflow turns it on again.
+- I called a review finding real after reading it, and it was not: a test on the real input showed that no list can reach that line. Run the finding before you repeat it.
 - A finished screen hid what every test had passed: "takes 6 of its 6 wounds" read as if the player's own unit was hurt. Look at the real screen before you call a text done.
 
 ## Writing tests

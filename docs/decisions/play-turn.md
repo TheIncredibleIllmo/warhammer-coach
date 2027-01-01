@@ -43,6 +43,7 @@ The last step says it again with the numbers of this turn, in its own version fo
 | How big the enemy is | What earlier rounds left of the squad: about as many models as both attacks remove on average, at least two. Step 1 says "left of 20" | Against a full squad the plan worked in 1 of 100 turns. Now it is about 1 in 3 |
 | The walk to the objective | 2 or 3 inches less than the full move | The models at the back must get inside too |
 | Dice | Real ones, never repeated until something works | The attack lessons repeat. A turn must be allowed to go wrong |
+| The step counter | "Step 3 of at most 13", on the home page too. Only the last step shows the real number | "Step 7 of 9" told the player that the charge fails, before the roll |
 
 ## Done when
 - [x] The phases come in order, and never more than 13 steps, for every army and every roll.
@@ -55,5 +56,4 @@ The last step says it again with the numbers of this turn, in its own version fo
 Ticked by tests over hundreds of turns. The last one is open: `teacher` and `rules-checker` found about 20 points, most of them fixed, and nobody has looked again since.
 
 ## Known and left for later
-- The step counter gives the charge away: 9 steps mean that it failed.
 - Abilities of the player's own units are not counted, and step 1 says so.
