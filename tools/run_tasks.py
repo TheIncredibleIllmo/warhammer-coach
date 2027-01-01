@@ -18,7 +18,7 @@ import repos
 import run_task
 
 SAY = threading.Lock()
-COPIES = threading.Semaphore(2)
+COPIES = threading.Semaphore(4)  # Antigravity, Codex, Gemma and Qwen
 MAKING = threading.Lock()  # two new copies at once would run git on the same repos
 
 
