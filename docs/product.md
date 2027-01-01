@@ -31,6 +31,7 @@ Meet your unit, before the battle, how a turn works, command, movement, shooting
 The first time through a lesson earns 50 XP, a repeat 10. Shooting and fighting can be played again with any units of the army.
 
 "Play one turn" puts the phases together: two of the player's units against another enemy each time, with real dice. A charge may fail. A strip shows the table to scale on every step. Why it works this way: [play one turn](decisions/play-turn.md) and [the table strip](decisions/table-strip.md).
+You see "at most 13" until the last step shows how many steps your turn took.
 
 ## Rules for cards
 1. **Mastery is points.** All cards together are worth the match size (1000). The first right answer on a card already earns 40% of its share.

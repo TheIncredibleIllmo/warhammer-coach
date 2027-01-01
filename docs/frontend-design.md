@@ -28,6 +28,8 @@ UI/
 | Lint and format | Biome | One fast tool, quick enough to run after every edit |
 | TypeScript | 5.9.3, pinned | `openapi-typescript` does not work with 7 yet |
 
+`isMissing` in `src/api/client.ts` catches a 404 on a unit, lesson or enemy army page. `Missing` says what is gone and offers only a link back. Other failures show `Notice` with a retry button.
+
 `/list` opens `ListPage`. After saving or forgetting a list, it invalidates the army list, army, unit, plan, lessons and stratagems queries; active queries are fetched again.
 
 `/detachments` opens `DetachmentsPage`. It reuses `AbilityCard` and `StratagemItem`; a stratagem without a note is a `PrintedStratagem`, in English.
@@ -49,6 +51,10 @@ stateDiagram-v2
   answered --> rolled: roll
   rolled --> [*]: next step
 ```
+
+The API sends `atMost` in the lesson and in `halfway` in the lesson list. It is `null` for every lesson except [Play one turn](decisions/play-turn.md).
+`LessonPlayer` uses `atMost` for "Step 3 of at most 13" and as the progress bar total. The home page uses the same counter format.
+On the last step, `LessonPlayer` shows the real total and fills the bar. With `null`, the count is exact from the start, as in "Step 3 of 9".
 
 A step may name a `picture`, drawn by `TableSketch` (our own drawings). An unknown picture is left out. A question may carry `help`; `HelpBox` shows it between the question and the answers before the player picks. The table marks the line that counts only after the answer, or it would give it away. Going back shows the answers again.
 
