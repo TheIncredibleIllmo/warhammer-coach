@@ -23,6 +23,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - A test sheet of mine was in the wrong format. The agent bent the product code to fit it, and everything was green. In a review, ask of each odd line: which real input needs this?
 - The runner undoes changes outside its task. Generate files such as `schema.d.ts` after the run in that repo, not during it.
 - A contract test of mine broke the lint, so right work failed twice. Lint your own tests before you hand out.
+- Three distances checked by hand matched the code, and both measured from the wrong point. Check a number against the rule that says how to measure it.
 
 ## Reporting
 - "The app runs" was said of an app that was stopped. Ask it first, then say it.
