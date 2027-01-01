@@ -6,7 +6,7 @@ edit: API/src/Api/Features/Codex/CodexReader.cs, API/src/Api/Features/Armies/Arm
 read: API/src/Api/Features/Codex/GetCodex.cs, API/tests/Api.UnitTests/CodexTests.cs, API/src/Api/Features/Armies/Unit.cs, API/src/Api/Features/Stratagems/ListStratagems.cs, API/AGENTS.md
 verify: cd API && dotnet build -warnaserror && dotnet test --no-build --project tests/Api.UnitTests
 ---
-`GET /codex` shows the detachments of the player's codex. Fill the stub `CodexReader.For`. The tests are the contract; do not change them.
+`GET /api/codex` shows the detachments of the player's codex. Fill the stub `CodexReader.For`. The tests are the contract; do not change them.
 
 **Files:** in the folder `army.Faction`, the text whose name ends with `codex-detachments.md` and the one that ends with `points.md`. No faction or no codex: an empty answer.
 

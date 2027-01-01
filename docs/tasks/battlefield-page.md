@@ -2,7 +2,7 @@
 role: implementer
 level: 2
 tool: antigravity
-edit: UI/src/features/battlefield/BattlefieldPage.tsx, UI/src/features/battlefield/MatchupCard.tsx, UI/src/features/battlefield/TableCard.tsx, UI/src/features/battlefield/ScoreList.tsx, UI/src/routes/battlefield.tsx, UI/src/routeTree.gen.ts, UI/src/features/units/UnitsPage.tsx
+edit: UI/src/features/battlefield/BattlefieldPage.tsx, UI/src/features/battlefield/MatchupCard.tsx, UI/src/features/battlefield/TableCard.tsx, UI/src/features/battlefield/ScoreList.tsx, UI/src/routes/battlefield.tsx, UI/src/features/units/UnitsPage.tsx
 read: UI/src/mocks/battlefield.ts, UI/src/app/app.test.tsx, UI/src/features/units/DetachmentsPage.tsx, UI/src/features/units/AbilityCard.tsx, UI/AGENTS.md
 verify: cd UI && npm run check && npx vitest run --project unit
 ---

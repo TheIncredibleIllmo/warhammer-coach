@@ -5,7 +5,7 @@ edit: API/src/Api/Features/Battlefield/BattlefieldBook.cs, API/src/Api/Features/
 read: API/src/Api/Features/Battlefield/GetBattlefield.cs, API/tests/Api.UnitTests/BattlefieldTests.cs, API/src/Api/Features/Armies/ArmyNotes.cs, API/src/Api/Common/Library.cs, API/AGENTS.md
 verify: cd API && dotnet build -warnaserror && dotnet test --no-build --project tests/Api.UnitTests
 ---
-`GET /battlefield` shows which mission the player meets against each opponent, and how far it is to the middle of the table. Fill the stub `BattlefieldBook` and remove its two `#pragma` lines. The tests are the contract; do not change them.
+`GET /api/battlefield` shows which mission the player meets against each opponent, and how far it is to the middle of the table. Fill the stub `BattlefieldBook` and remove its two `#pragma` lines. The tests are the contract; do not change them.
 
 **File:** `core-rules/battlefield.json`; in Spanish `battlefield.es.json` first, then the English one. Its shape is in the test. Read it strictly, like `ArmyNotes`: broken, or a required field missing, counts as no file.
 

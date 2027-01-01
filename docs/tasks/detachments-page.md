@@ -2,7 +2,7 @@
 role: implementer
 level: 2
 tool: antigravity
-edit: UI/src/features/units/DetachmentsPage.tsx, UI/src/features/units/DetachmentCard.tsx, UI/src/features/units/PrintedStratagem.tsx, UI/src/routes/detachments.tsx, UI/src/routeTree.gen.ts, UI/src/features/units/UnitsPage.tsx
+edit: UI/src/features/units/DetachmentsPage.tsx, UI/src/features/units/DetachmentCard.tsx, UI/src/features/units/PrintedStratagem.tsx, UI/src/routes/detachments.tsx, UI/src/features/units/UnitsPage.tsx
 read: UI/src/mocks/codex.ts, UI/src/app/app.test.tsx, UI/src/features/units/UnitPage.tsx, UI/src/features/units/AbilityCard.tsx, UI/src/features/stratagems/StratagemItem.tsx, UI/AGENTS.md
 verify: cd UI && npm run check && npx vitest run --project unit
 ---
