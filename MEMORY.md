@@ -28,6 +28,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 ## Reporting
 - "The app runs" was said of an app that was stopped. Ask it first, then say it.
 - Something was offered as new that the app already had. Look in the code before you propose.
+- A check piped into `tail` hid its failure, the commit was refused, and a finding was answered and resolved anyway. Auto-merge took the old code. Answer only after the fix shows on the pushed branch.
 
 ## Writing tests
 - Dice are random. A test that needs a certain result sets the seed, or repeats until it has one. The runner runs new tests five times; name the fast command in `repeat:`.
