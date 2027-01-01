@@ -37,6 +37,7 @@ Mission rules are not in the rulebook. They come from the [mission deck on Wahap
 | Detachments | The two of the list: rule and enhancements | The owner's codex |
 | Missions | The five primary missions of one plan, and 18 secondary missions | Cards of a fan site, not compared with the official ones |
 | Points | Main mission 45, secondary 45, painted army 10 | Mission deck |
+| Territory | Your half of the table. The deployment zone is only a part of it, and a dashed line on the map separates the halves | A copy of the mission deck on a fan site, not compared with the printed one. The line was seen on all 15 maps |
 
 ## What the check changed
 - **Hidden** works in light terrain too. The June book says dense only.
@@ -50,7 +51,6 @@ Mission rules are not in the rulebook. They come from the [mission deck on Wahap
 ## Not taught, and why
 | Gap | Reason |
 | :--- | :--- |
-| What "territory" means on a mission card | None of our texts defines it. The app uses the word and does not explain it |
 | How a secondary card leaves the hand, and limits over the whole game | Not on the cards we have |
 | Flamers with Fire Overwatch | One rule says they always hit, the other says only a 6 hits. No official answer found |
 | Command Points at the start of the battle | No source says that you start with any |

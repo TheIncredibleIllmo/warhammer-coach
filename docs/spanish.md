@@ -23,6 +23,7 @@ The battlefield page is the exception: the owner's mission cards are in Spanish,
 | pile in, consolidate | acercarse, consolidar |
 | cover, in the open, ruin | cobertura, al descubierto, ruina |
 | objective, reserves | objetivo, reserva |
+| territory, deployment zone | territorio, zona de despliegue |
 | stratagem, Command Point | estratagema, Punto de Mando |
 | roll, die, re-roll | tirada (tirar), dado, volver a tirar |
 | lesson, card, drill | lección, carta, sesión |
