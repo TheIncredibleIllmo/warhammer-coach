@@ -18,10 +18,10 @@ At most 13, in the order of a real turn. One new thing for each step. Changed af
 | 3 | Movement | The fighter moves as far as it can toward the enemy | How far away is the enemy now? |
 | 4 | Shooting | The holder shoots: weapons × attacks = dice, then hit. Each model removed now cannot hit back later | - |
 | 5-6 | Shooting | Wound, then save. The save step ends with one line: failed saves, models removed, models left | - |
-| 7 | Charge | The distance, and how many times out of 100 it works | Will this charge usually work? |
+| 7 | Charge | The distance, and how many times out of 100 it works. The lesson always tries it, and says so | Will this charge usually work? |
 | 8 | Charge | Two dice | - |
 | 9-11 | Fight | The fighter hits, wounds, and they save, as in shooting | - |
-| 12 | Fight | The enemy hits back, as a small table. Or nobody is left, and the fighter steps onto the middle objective | - |
+| 12 | Fight | The enemy hits back, as a small table with the number each roll needed. Or nobody is left, and the fighter steps onto the middle objective | - |
 | 13 | End of turn | Who holds the two objectives, and the turn in one table with what decided it | Who controls the middle objective? |
 
 Step 1 says: "Each phase sets up the next: move to get close, shoot to weaken, charge to fight." / "Cada fase prepara la siguiente: mueve para acercarte, dispara para debilitar, carga para combatir."
@@ -53,7 +53,7 @@ The last step says it again with the numbers of this turn, in its own version fo
 - [x] English and Mexican Spanish have the same steps, dice and answers.
 - [ ] A first-time player understands each step without outside help (`play-tester`).
 
-Ticked by tests over hundreds of turns. The last one is open: `teacher` and `rules-checker` found about 20 points, most of them fixed, and nobody has looked again since.
+Ticked by tests over hundreds of turns. The last one: `teacher` and `rules-checker` found about 20 points, and a play-test found 5 more. All of those are fixed since 2027-01-01.
 
 ## Known and left for later
 - Abilities of the player's own units are not counted, and step 1 says so.

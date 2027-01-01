@@ -14,6 +14,14 @@ Every rules text, photo and map of the owner, in one private place. It holds cop
 2. Write the settings file.
 3. `tools/rules.py list` shows the files.
 
+## Scan a card
+```bash
+cd extractor
+python3 scan.py card.png --name core-rules/6-cards.md --source "the owner's printed card"
+python3 scan.py --check <the draft it printed>
+```
+The first command reads the photo twice and writes a draft. The second shows each line with a number and asks you: Enter keeps it, a new text replaces it, `-` drops it. After that it prints the command that uploads the text. A number that only one reading saw is marked `CHECK`, and the program never fills it in.
+
 ## Change a text
 ```bash
 tools/rules.py cat space-marines/5a-points.md > "$TMPDIR/points.md"   # edit it there

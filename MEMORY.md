@@ -22,6 +22,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Every check was green and the owner still found texts that nobody could understand. No check reads like a beginner: `docs/wording.md` is the specification, and a review reads each text aloud, in both languages. Look at changed test lines first: they show where a text got worse.
 - I put a rule that only fan sites confirm into an app text, and the review stopped it. What the library marks as unverified stays out of `en.ts` and `es.ts`: name the word and point to the cards.
 - A search for texts that tests pin missed sentences with a name filled in. Run the integration tests too before you call a rewording done.
+- An average hid that one weapon fires once in the whole battle and another hurts its own unit. For every number the app advises with, ask what it leaves out, and say it.
 
 ## Reporting
 - A check piped into `tail` hid its failure, the commit was refused, and a finding was answered and resolved anyway. Auto-merge took the old code. Answer only after the fix shows on the pushed branch.
@@ -42,3 +43,5 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Codex runs a command whose hook answers "ask": for Codex a guard must refuse. Its project hooks run only when trusted.
 - git add of a folder also takes editor swap files. Read the list of staged files before a commit.
 - A copy of the project is not a sandbox: a model wrote into the real one by absolute path. The guard now refuses it for file tools, not for shell commands.
+- Gemma repeats line breaks without end when it copies a page with white space. Ask for one single line. All tests were green: only a real photo showed it.
+- To play-test without touching the owner's progress: `COACH_EPHEMERAL=true Library__Account=<account> tools/stack.sh up` starts an empty database with the real army.

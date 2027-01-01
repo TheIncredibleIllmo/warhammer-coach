@@ -73,6 +73,8 @@ The tab **Units** explains each unit of the player's army: stats, abilities, wea
 ## The player's army
 On `/list`, paste an export from the official app. The list stays on the player's computer. The page shows its name, source, points and detachment when available. Known units link to their guides; others say "No datasheet yet". The player can replace or stop using the pasted list.
 
+Below the units, "Ideas for your list" shows at most five weapon swaps that the datasheets allow and the free points pay for. Each has its price and the average damage before and after, against three kinds of enemy. A price that is not in the library is never guessed. New units are not suggested yet, because their points are missing. Why it is built this way: [the decision](decisions/improve-list.md).
+
 Lessons use the practice army unless the list has at least two known units, with a usable shooting weapon and a usable melee weapon. The page says when this happens.
 
 The app also reads `<faction>/` in the owner's private [library](library.md). A changed file counts after a minute:
