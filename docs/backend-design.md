@@ -31,6 +31,7 @@ API/
 | `GET /api/battlefield` | `GetBattlefield` |
 | `GET /api/battlefield/maps/{id}` | `GetBattlefieldMap` |
 | `GET /api/army` | `GetArmy` |
+| `GET /api/opponents`, `GET /api/opponents/{id}` | `ListOpponents`, `GetOpponent` |
 | `GET`, `PUT`, `DELETE /api/army/list` | `GetArmyList`, `SaveArmyList`, `ForgetArmyList` |
 | `GET /api/army/plan` | `GetPlan` |
 | `GET /api/army/units/{id}` | `GetUnit` |
@@ -38,6 +39,8 @@ API/
 `GET /api/army/list` describes the list and its known units. `PUT` saves pasted text and returns the description. `DELETE` forgets the pasted list.
 
 `GetLesson` builds the steps in code from the units on stage and rolls the dice from a `Seed`, so every answer and result is computed. When a saved `LessonPlace` fits (`Place.Fits`), it rolls the same dice again from that `Seed`. A place that no longer fits is ignored. In lessons about attacks, `unit`, `weapon` and `target` choose who is on stage. Finishing (`FinishLesson`) or starting over (`ForgetPlace`) deletes the saved place.
+
+`play-turn` is different: `Turn.Play` plays the whole turn once, and the steps are written from it, so a later number always follows from an earlier one. Each step carries a `Strip`: places in inches, moves, and one measured distance.
 
 `Odds.Through` is the shared formula for wounds through per attack die in lessons and unit pages. Lessons multiply it by the average number of attacks. Unit pages also account for damage and the target's wounds.
 
