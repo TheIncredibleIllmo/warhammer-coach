@@ -13,8 +13,10 @@ On every step of "Play one turn", one drawing between the unit cards and the tex
 | :--- | :--- | :--- |
 | One line or a map | One line: only distances count in this lesson | A map asks where to go, and that is another lesson |
 | Who works out the places | The API, in inches. The app only draws | Numbers come from code |
-| A step with a question or a roll | The strip of the step before stays until the player has answered and rolled. Then the mark moves | The drawing must not give an answer or a result away, and the move is the reward |
+| A step with a question or a roll | Until the player has answered and rolled, the API sends the places of the step before, with the distance this step is about. Then the mark moves | The drawing must not give an answer or a result away, and the move is the reward |
 | A model that moved | A faint mark where it stood, and its path | The move is what the step is about |
+| The two objectives | The middle one has a second diamond inside | In the legend they looked the same |
+| The legend | Every mark on the strip is in it, also the faint and the crossed-out ones | Nobody knew what they meant |
 | The enemy is gone | Its mark stays, faint, with a cross | The player sees what the shots did |
 | Without seeing it | The same facts as one sentence for screen readers | |
 | Room on a phone | With three units on stage, the cards show only the count and the lit numbers | The step must be visible on arrival |

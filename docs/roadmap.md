@@ -23,18 +23,19 @@
 - Private dev tunnel to show the app on a phone (`tools/tunnel.sh`)
 - [Know your enemy](product.md#know-your-enemy): four enemy armies, who answers each unit, and enemy units as targets in the attack lessons
 - [Play one turn](decisions/play-turn.md), with the [table drawn to scale](decisions/table-strip.md): slice 1 of the [guided turn](guided-turn/README.md) and its drawing
+- [Scanner](library.md#scan-a-card): a photo becomes a draft, read twice, and a person checks every number
+- [Ideas for your list](decisions/improve-list.md): weapon swaps within the free points, with the reason in numbers
+- Drawings for walls and for hiding in a ruin
 
 ## Next, in order
-1. **Scanner.** A console command that turns a scan into checked texts. Viable: on 23 clean cards the Mac's text recognition read almost every word, but lost some single numbers, so a person has to look at numbers.
-2. **Improve the list.** Swaps within the points, with the reason in numbers. Needs the points of the codex units.
-3. **More drawings.** Ruins and sight. Always our own, never official art.
-4. **More list advice.** Who protects whom, which stratagems fit which unit, and what to do in each round.
-5. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds and Lethal Hits are done. The [remaining weapons](rules-check.md#not-taught-and-why) have no lesson yet; the picker says why.
-6. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
-7. **Play a turn with choices.** The rest of the [guided turn](guided-turn/README.md): the player decides who moves, shoots and charges.
-8. **Ask a rule.** Local search plus Ollama, always showing the source section.
-9. **Full 1000-point match.** Five guided rounds. The graduation game.
-10. **Beside the table.** A cheat sheet, phase checklist and trackers for real games.
+1. **New units for the list.** Needs the points of the codex units: photos of them, read with the scanner.
+2. **More list advice.** Who protects whom, which stratagems fit which unit, and what to do in each round.
+3. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds and Lethal Hits are done. The [remaining weapons](rules-check.md#not-taught-and-why) have no lesson yet; the picker says why.
+4. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
+5. **Play a turn with choices.** The rest of the [guided turn](guided-turn/README.md): the player decides who moves, shoots and charges.
+6. **Ask a rule.** Local search plus Ollama, always showing the source section.
+7. **Full 1000-point match.** Five guided rounds. The graduation game.
+8. **Beside the table.** A cheat sheet, phase checklist and trackers for real games.
 
 ## Tried, not shipped
 - **Related rules.** Links from an explanation to the sections behind it, found by a local model. Best case: 6 of 20 hand-picked pairs in the top three, 16 needed. Kept on the extractor branch `claude/related`; do not retry without a new method.

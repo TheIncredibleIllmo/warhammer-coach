@@ -25,6 +25,7 @@ Mission rules are not in the rulebook. They come from the [mission deck on Wahap
 | Command Points | Both players gain one in every Command phase | 08.02 |
 | Moves | Normal, advance (plus one die, no charge), fall back (no shooting, no charge) | 09.04-09.07 |
 | Fall back when shaken | One die for each model: 1 or 2 hurts the unit | 06.03, 09.07 |
+| Walls | Infantry walks through the walls of a ruin. A vehicle only drives through parts up to 2" high, else around or over it | 13.06 |
 | Charge | An enemy within 12". Two dice must cover the whole gap | 11.02, 11.04 |
 | Fight order | Both sides pile in, then chargers fight, then players take turns, then both consolidate | 12.02-12.08 |
 | Cover | Infantry inside a terrain area, or a target not fully seen: skill is one worse | 13.08 |
