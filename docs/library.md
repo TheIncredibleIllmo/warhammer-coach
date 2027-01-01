@@ -39,6 +39,6 @@ checked: what it was compared with, and when
 
 `tools/rules.py check` fails when a text is not 11th edition or has no source, when a photo became no text, or when a text names a missing photo. `--save` writes `register.md`: which photo became which text, and what is not complete.
 
-Folders: `core-rules/`, one folder for each faction, `terrain-layouts/`, `photos/`, `sources/` for the original PDFs, and `archive/` for old versions, which nobody reads.
+Folders: `core-rules/`, one folder for each faction, `opponents/<faction>/` for the enemy armies (`datasheets/*.md` and one list in `army-lists/`, never read as the player's own), `terrain-layouts/`, `photos/`, `sources/` for the original PDFs, and `archive/` for old versions, which nobody reads.
 
 Datasheet photos are named `DATASHEET_<sheet>-<n>`, and their texts list them in `photos:`. The two rules PDFs are in `sources/`.

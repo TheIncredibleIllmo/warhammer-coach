@@ -149,6 +149,11 @@ A role is a short description of how to do one kind of job. The files in `.agent
 | `translator` | English and Spanish texts | Antigravity or Codex |
 | `reviewer` | Find faults, change nothing | Claude Code only |
 | `rules-checker` | Compare what we teach with the rulebook, change nothing | Claude Code only |
+| `play-tester` | Look at the screens as a first-time player, change nothing | Claude Code only |
+| `teacher` | Judge whether a feature makes the game easier to learn, change nothing | Claude Code only |
+| `acceptance` | Check a finished feature against the product owner's promises, change nothing | Claude Code only |
+
+The **product owner** is the orchestrator, not a role of its own: two deciders would only disagree. It writes each decision with its promises ("Done when") in `docs/decisions/<feature>.md` before anybody builds. `teacher` reads that decision before it is built and the screen afterwards. `acceptance` checks the promises at the end. Both only read.
 
 A new role needs a job that comes back often and that no role covers. Looked at and left out: planner (that is Claude Code with `write-task`), designer (`ui-design` holds the rules), release manager (`answer-review`).
 

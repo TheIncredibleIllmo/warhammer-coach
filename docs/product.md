@@ -26,9 +26,11 @@ The player has never held the dice, and the game is hard enough to overwhelm the
 9. **Help shows how, never what.** A question may carry `help` that says how to find the answer without giving it away.
 
 ## Lessons, in learning order
-Meet your unit, before the battle, how a turn works, command, movement, shooting, charge, fight, objectives, first stratagems, your army, your first turn. "Your army" only appears when the player has army notes.
+Meet your unit, before the battle, how a turn works, command, movement, shooting, charge, fight, objectives, first stratagems, your army, your first turn, play one turn. "Your army" only appears when the player has army notes.
 
 The first time through a lesson earns 50 XP, a repeat 10. Shooting and fighting can be played again with any units of the army.
+
+"Play one turn" puts the phases together: two of the player's units against another enemy each time, with real dice. A charge may fail. A strip shows the table to scale on every step. Why it works this way: [play one turn](decisions/play-turn.md) and [the table strip](decisions/table-strip.md).
 
 ## Rules for cards
 1. **Mastery is points.** All cards together are worth the match size (1000). The first right answer on a card already earns 40% of its share.
@@ -60,6 +62,9 @@ The tab **Units** explains each unit of the player's army: stats, abilities, wea
 
 ## Your battlefield
 `/battlefield` asks what the opponent plays. Then it shows the mission, how it scores with an example, the three possible tables, and how many moves each unit needs from the home objective to the middle. Code computes the distance in a straight line; the page says that terrain is not counted. Each home objective was measured on its own map: the deployment card gives another place. Missions and maps come from a fan site, and the page says so. A short text explains "territory": your half of the table, which holds your deployment zone, split from the opponent's half by a dashed line on the map. Its source is in the library, `core-rules/5-mission-terms.md`.
+
+## Know your enemy
+`/enemies` shows a few typical armies, and for each enemy unit one thing to watch out for, its weapons, and which squad or vehicle of the player removes the most wounds on average. "Try it with …" opens the attack lesson with both units. The numbers come from a fan site that nobody has compared with a printed datasheet, and the page says so. Without enemy datasheets there is one invented practice opponent. Why it is built this way: [the decision](decisions/opponents.md).
 
 ## How to play this list
 `/plan` gives each unit one main job, a reason in numbers and advice. Four questions check whether the list can stop a big vehicle, clear a crowd, hold several objectives and get far quickly. The code works this out from the datasheets, never a language model. Damage numbers are averages, with everything in range. See the [jobs and checks](backend-design.md#army-plan).
