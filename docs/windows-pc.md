@@ -34,8 +34,8 @@ Intel Core i7-10700K, 48 GB RAM, NVIDIA GeForce RTX 3060 12 GB, Windows 11 Pro.
 - OpenCode asks before it acts (`cli.json`, `"permissions": "prompt"`). Keep it that way.
 - Why these models: [local-model-eval.md](local-model-eval.md).
 
-## Rules folder
-The Mac holds the one master of `~/Downloads/40k-core-rules-text`. Change files only there. After a change, `tools/rules.py send <device>` on the Mac packs the folder and sends it with Tailscale from device to device: it is in no cloud and no repo. The package lands in Downloads. `tools/stack.sh up` puts it in place, or by hand: `python tools/rules.py unpack`, and `python tools/rules.py status` to see which one is there. Files of your own are never overwritten without `--replace`.
+## Rules library
+The rules texts live in the owner's private [library](library.md), the same one for every computer. Nothing is copied to the PC. It needs the Azure CLI, one `az login`, and the settings file named there.
 
 ## Work for the Mac
 Qwen takes one-file tasks from the Mac's runner over Tailscale. The PC needs nothing but Ollama. When it is off, Gemma does them.

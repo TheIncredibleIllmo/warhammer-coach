@@ -40,15 +40,17 @@ check_ports() {
   done
 }
 
-# A newer package of the rules folder, sent from the Mac, is put in place first. Without one nothing happens.
-fresh_rules() {
-  for python in python3 python; do
-    if "$python" -c '' 2>/dev/null; then "$python" ../tools/rules.py unpack >&2 || true; return 0; fi
-  done
+# The app reads the owner's texts from the private library. Without it, it plays with the practice army.
+check_library() {
+  if [ ! -f "$HOME/.config/warhammer-coach/library.json" ]; then
+    echo "No library settings, so the app uses the practice army. See docs/library.md." >&2
+  elif ! az account show >/dev/null 2>&1; then
+    echo "Not signed in to Azure, so the app uses the practice army. Run: az login" >&2
+  fi
 }
 
 up() {
-  fresh_rules
+  [ "${COACH_EPHEMERAL:-}" = true ] || check_library
   aspire run --detach --non-interactive --nologo --apphost "$apphost" >/dev/null
   for _ in $(seq 1 40); do
     curl -sf -m 1 -o /dev/null http://localhost:5173/api/formats && return 0

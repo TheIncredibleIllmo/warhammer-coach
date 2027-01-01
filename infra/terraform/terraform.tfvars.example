@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars, which is not committed.
+subscription_id      = "<az account list: the one that holds colorly-dev>"
+storage_account_name = "stwhcoach<purpose>dev<number>"

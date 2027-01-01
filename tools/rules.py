@@ -1,91 +1,66 @@
 #!/usr/bin/env python3
-"""One rules folder for every computer: the Mac holds the master, the others get a checked copy of it.
+"""Manage the rules library in Azure Blob Storage.
 
-    tools/rules.py send <device>      on the Mac: pack the folder and send it over Tailscale, device to device
-    tools/rules.py unpack             on the other computer: put the newest package in place. tools/stack.sh up does it too
-    tools/rules.py status
+    tools/rules.py list [prefix]
+    tools/rules.py cat <name>
+    tools/rules.py put <file> <name> [--over <version>]
+    tools/rules.py check [--save]
 """
 import argparse
-import hashlib
 import json
-import lzma
 import ntpath
 import os
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
-import zlib
-from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PureWindowsPath
-from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+
+if __package__:
+    from .rules_header import read_header
+else:
+    from rules_header import read_header
 
 
-PACKAGE = "40k-core-rules-text"
-MANIFEST = "manifest.json"
-VERSION = ".version"
-ZIP_ERRORS = (OSError, ValueError, BadZipFile, RuntimeError, KeyError, EOFError, lzma.LZMAError, zlib.error)
+CONTAINER = "library"
+STATUSES = ("complete", "cut off", "unverified")
+SKIP_DIRS = ("archive", "army-lists")
 
 
-def folder():
-    return Path(os.environ["COACH_RULES"]) if "COACH_RULES" in os.environ else Path.home() / "Downloads" / PACKAGE
+class AzError(Exception):
+    pass
 
 
-def files(root):
-    return (path for path in root.rglob("*") if path.is_file())
+def account_name():
+    if account := os.environ.get("COACH_LIBRARY", "").strip():
+        return account
+    settings = Path.home() / ".config" / "warhammer-coach" / "library.json"
+    try:
+        data = json.loads(settings.read_text(encoding="utf-8"))
+        account = data.get("account", "").strip() if isinstance(data, dict) else ""
+    except (OSError, ValueError):
+        account = ""
+    if not account:
+        raise ValueError(f"Set COACH_LIBRARY or add an account to {settings}.")
+    return account
 
 
-def included(name):
-    return all(part not in (".DS_Store", VERSION) and ".bak" not in part for part in name.split("/"))
-
-
-def copy_and_hash(source, target):
-    digest = hashlib.sha256()
-    while chunk := source.read(1024 * 1024):
-        target.write(chunk)
-        digest.update(chunk)
-    return digest.hexdigest()
-
-
-def pack(destination):
-    root = folder()
-    if not root.is_dir():
-        raise ValueError(f"Rules folder is missing: {root}")
-    names = sorted(path.relative_to(root).as_posix() for path in files(root)
-                   if included(path.relative_to(root).as_posix()))
-    if not names:
-        raise ValueError(f"Rules folder is empty: {root}")
-    hashes = {}
-    with tempfile.TemporaryDirectory() as temp:
-        archive = Path(temp) / PACKAGE
-        with ZipFile(archive, "w", ZIP_DEFLATED) as package:
-            for name in names:
-                with (root / name).open("rb") as source, package.open(name, "w", force_zip64=True) as target:
-                    hashes[name] = copy_and_hash(source, target)
-            made = datetime.now(timezone.utc).isoformat()
-            manifest = json.dumps({"made": made, "files": hashes})
-            read_manifest(manifest)
-            package.writestr(MANIFEST, manifest)
-        replace_file(archive, destination)
-
-
-def send(device):
-    executable = shutil.which("tailscale") or "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
-    with tempfile.TemporaryDirectory() as temp:
-        archive = Path(temp) / f"{PACKAGE}.zip"
-        pack(archive)
-        with archive.open("rb") as contents:  # on a Mac the app may not read files itself, so it gets the bytes
-            return subprocess.run([executable, "file", "cp", "--name", archive.name, "-", device + ":"], stdin=contents).returncode
-
-
-def made_at(value):
-    if not isinstance(value, str):
-        raise ValueError("expected a UTC timestamp")
-    made = datetime.fromisoformat(value)
-    if made.utcoffset() != timedelta(0):
-        raise ValueError("expected a UTC timestamp")
-    return made
+def az(verb, args):
+    executable = shutil.which("az")
+    if not executable:
+        raise ValueError("Install the Azure CLI and sign in with 'az login'.")
+    command = [
+        executable, "storage", "blob", verb, *args,
+        "--account-name", account_name(), "--auth-mode", "login", "--only-show-errors",
+    ]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.returncode != 0:
+        message = result.stderr.strip() or result.stdout.strip()
+        if "az login" in message:
+            raise ValueError("Sign in to Azure first by running 'az login'.")
+        raise AzError(message or f"Azure CLI failed with exit code {result.returncode}.")
+    return result.stdout
 
 
 def path_parts(name):
@@ -95,192 +70,161 @@ def path_parts(name):
         if (part in ("", ".", "..") or part.endswith((".", " "))
                 or any(char in '<>:"\\|?*' or ord(char) < 32 for char in part)
                 or reserved):
-            raise ValueError(f"unsafe path: {name!r}")
-    if parts[0].casefold() in (MANIFEST, VERSION):
-        raise ValueError(f"reserved path: {name!r}")
+            raise ValueError(f"Unsafe blob name: {name!r}.")
     return parts
 
 
-def read_manifest(data):
-    manifest = json.loads(data)
-    if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), dict):
-        raise ValueError("invalid manifest")
-    made_at(manifest.get("made"))
-    paths = {}
-    for name, digest in manifest["files"].items():
-        parts = path_parts(name)
-        for depth in range(1, len(parts) + 1):
-            prefix = "/".join(parts[:depth])
-            if paths.setdefault(prefix.casefold(), prefix) != prefix:
-                raise ValueError(f"conflicting path: {name!r}")
-            if depth < len(parts) and prefix in manifest["files"]:
-                raise ValueError(f"conflicting path: {name!r}")
-        if not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
-            raise ValueError(f"invalid hash: {name!r}")
-    return manifest
+def list_blobs(prefix=""):
+    args = ["--container-name", CONTAINER, "--num-results", "*"]
+    if prefix:
+        args.extend(["--prefix", prefix])
+    return json.loads(az("list", args) or "[]")
 
 
-def stage_package(archive, staging):
-    with ZipFile(archive) as package:
-        manifest = read_manifest(package.read(MANIFEST))
-        names = manifest["files"]
-        if not names or sorted(package.namelist()) != sorted([MANIFEST, *names]):
-            raise ValueError("archive contents differ from manifest")
-        for name, digest in names.items():
-            if stat.S_ISLNK(package.getinfo(name).external_attr >> 16):
-                raise ValueError(f"symbolic link: {name!r}")
-            path = staging / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with package.open(name) as source, path.open("wb") as target:
-                if copy_and_hash(source, target) != digest:
-                    raise ValueError(f"hash mismatch: {name!r}")
-    (staging / VERSION).write_text(json.dumps(manifest), encoding="utf-8")
-    return manifest
-
-
-def replace_file(source, destination):
-    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as temp:
-        pending = Path(temp.name)
+def cat_blob(name):
+    path_parts(name)
+    with tempfile.TemporaryDirectory() as temp:
+        target = Path(temp) / Path(name).name
         try:
-            with source.open("rb") as contents:
-                shutil.copyfileobj(contents, temp)
-            temp.close()
-            pending.replace(destination)
-        finally:
-            temp.close()
-            pending.unlink(missing_ok=True)
+            az("download", ["--container-name", CONTAINER, "--name", name, "--file", str(target)])
+        except AzError as error:
+            if "BlobNotFound" in str(error):
+                raise ValueError(f"No such file in the library: {name}.") from error
+            raise ValueError(str(error)) from error
+        sys.stdout.write(target.read_text(encoding="utf-8"))
 
 
-def checked_path(root, name):
-    path = root
-    for part in path_parts(name):
-        path /= part
-        if path.is_symlink() or path.is_junction():
-            raise ValueError(f"linked destination: {path}")
-    return path
+def put_blob(source, name, over=None):
+    path_parts(name)
+    if not source.is_file():
+        raise ValueError(f"File not found: {source}.")
+    args = ["--container-name", CONTAINER, "--name", name, "--file", str(source)]
+    if over is not None:
+        args.extend(["--overwrite", "--if-match", over])
+    else:
+        args.extend(["--if-none-match", "*"])
+    try:
+        az("upload", args)
+    except AzError as error:
+        text = str(error)
+        if "BlobAlreadyExists" in text:
+            raise ValueError(f"{name} already exists; pass --over <version> to replace it.") from error
+        if "ConditionNotMet" in text:
+            raise ValueError(f"{name} changed since you read it; fetch it again before uploading.") from error
+        raise ValueError(text) from error
 
 
-def install(root, staging, previous):
-    manifest = read_manifest((staging / VERSION).read_text(encoding="utf-8"))
-    current = manifest["files"]
-    old = previous["files"] if previous else {}
-    targets = {name: checked_path(root, name) for name in current}
-    owned = {checked_path(root, name) for name in old}
-    obsolete = owned - set(targets.values())
-    directories = []
-    changed = {}
-    # Check the destination before deleting any obsolete files.
-    for name, path in targets.items():
-        for parent in path.parents:
-            if parent == root:
-                break
-            if parent.is_file() and parent not in obsolete:
-                raise ValueError(f"file blocks destination: {parent}")
-        if path.is_dir():
-            pending = [path]
-            while pending:
-                directory = pending.pop()
-                directories.append(directory)
-                for child in directory.iterdir():
-                    checked_path(root, child.relative_to(root).as_posix())
-                    if child.is_dir():
-                        pending.append(child)
-                    elif child not in obsolete:
-                        raise ValueError(f"local file blocks destination: {child}")
-        if path.is_file():
-            with path.open("rb") as source:
-                digest = hashlib.file_digest(source, "sha256").hexdigest()
-            if digest == current[name]:
-                if path not in owned:
-                    del current[name]
-                continue
-            if previous and path not in owned:
-                raise ValueError(f"local file blocks destination: {path}")
-        changed[name] = path
-    for path in obsolete:
-        if path.is_file():
-            path.unlink()
-    for directory in reversed(directories):
-        directory.rmdir()
-    for name, path in changed.items():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        replace_file(staging / name, path)
-    (staging / VERSION).write_text(json.dumps(manifest), encoding="utf-8")
-    replace_file(staging / VERSION, root / VERSION)
+def check_text(name, content):
+    header, _ = read_header(content)
+    if not header:
+        return [f"{name}: missing header."], "", []
+    problems = []
+    if header.get("edition") != "11":
+        problems.append(f"{name}: edition must be 11.")
+    if not header.get("source"):
+        problems.append(f"{name}: missing source.")
+    if not header.get("read"):
+        problems.append(f"{name}: missing read.")
+    status = header.get("status", "")
+    if status not in STATUSES:
+        problems.append(f"{name}: invalid status {status!r}.")
+    photos = [item.strip() for item in header.get("photos", "").split(",") if item.strip()]
+    return problems, status, photos
 
 
-def version(root):
-    marker = root / VERSION
-    if marker.is_symlink() or marker.is_junction():
-        raise ValueError(f"linked version file: {marker}")
-    return read_manifest(marker.read_text(encoding="utf-8")) if marker.exists() else None
+def build_register(rows, incomplete):
+    lines = ["| Photo | Text | Status |", "| --- | --- | --- |"]
+    for photo, name, status in rows:
+        lines.append(f"| {photo} | {name} | {status} |")
+    if incomplete:
+        lines.extend(["", "## Incomplete", ""])
+        for name, status in incomplete:
+            lines.append(f"- {name} ({status})")
+    return "\n".join(lines) + "\n"
 
 
-def packages():
-    candidates = []
-    for path in (Path.home() / "Downloads").glob(f"{PACKAGE}*.zip"):
-        try:
-            with ZipFile(path) as package:
-                manifest = read_manifest(package.read(MANIFEST))
-            candidates.append((made_at(manifest["made"]), path))
-        except ZIP_ERRORS as error:
-            print(f"Ignoring {path.name}: {error}", file=sys.stderr)
-    return sorted(candidates, reverse=True)
+def is_rules_text(name):
+    if name == "register.md" or Path(name).suffix.lower() not in (".md", ".txt"):
+        return False
+    return not any(part in SKIP_DIRS for part in name.split("/"))
 
 
-def unpack(replace):
-    root = folder()
-    candidates = packages()
-    if not candidates:
-        print("No rules package found.")
-        return
-    for _, archive in candidates:
-        with tempfile.TemporaryDirectory() as temp:
-            staging = Path(temp)
-            try:
-                manifest = stage_package(archive, staging)
-            except ZIP_ERRORS as error:
-                print(f"Ignoring {archive.name}: {error}", file=sys.stderr)
-                continue
-            previous = version(root)
-            if previous and made_at(previous["made"]) >= made_at(manifest["made"]):
-                return
-            if not previous and not replace and next(files(root), None) is not None:
-                raise ValueError(f"Rules folder has files and no {VERSION}: {root}. Use --replace to proceed.")
-            install(root, staging, previous)
-            return
+def check_library(save=False):
+    blobs = list_blobs()
+    photos = {Path(b["name"]).stem: b["name"] for b in blobs if b["name"].startswith("photos/")}
+    register_etag = next((b["properties"]["etag"] for b in blobs if b["name"] == "register.md"), None)
+    text_names = sorted(b["name"] for b in blobs if is_rules_text(b["name"]))
 
+    problems = []
+    rows = []
+    incomplete = []
+    referenced = set()
 
-def status():
-    root = folder()
-    current = version(root)
-    print(root)
-    print(f"Files: {sum(included(path.relative_to(root).as_posix()) for path in files(root))}")
-    print(f"Made: {current['made'] if current else 'none'}")
+    with tempfile.TemporaryDirectory() as temp:
+        def fetch(pattern):
+            az("download-batch", ["--source", CONTAINER, "--destination", temp, "--pattern", pattern])
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(fetch, "*.md"), pool.submit(fetch, "*.txt")]
+            for future in futures:
+                future.result()
+
+        for name in text_names:
+            content = (Path(temp) / name).read_text(encoding="utf-8")
+            file_problems, status, linked = check_text(name, content)
+            problems.extend(file_problems)
+            if status and status != "complete":
+                incomplete.append((name, status))
+            for photo in linked:
+                if photo not in photos:
+                    problems.append(f"{name}: missing photo {photo}.")
+                else:
+                    referenced.add(photo)
+                    rows.append((photo, name, status))
+
+        for stem, blob_name in sorted(photos.items()):
+            if stem not in referenced:
+                problems.append(f"Unreferenced photo: {blob_name}.")
+
+        if problems:
+            raise ValueError("\n".join(problems))
+
+        register = build_register(rows, incomplete)
+        sys.stdout.write(register)
+        if save:
+            register_file = Path(temp) / "register.md"
+            register_file.write_text(register, encoding="utf-8")
+            put_blob(register_file, "register.md", over=register_etag)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("pack").add_argument("archive", type=Path)
-    commands.add_parser("send").add_argument("device")
-    commands.add_parser("unpack").add_argument("--replace", action="store_true")
-    commands.add_parser("status")
+    commands.add_parser("list").add_argument("prefix", nargs="?", default="")
+    commands.add_parser("cat").add_argument("name")
+    put_cmd = commands.add_parser("put")
+    put_cmd.add_argument("file", type=Path)
+    put_cmd.add_argument("name")
+    put_cmd.add_argument("--over")
+    commands.add_parser("check").add_argument("--save", action="store_true")
     args = parser.parse_args()
     try:
-        if args.command == "pack":
-            pack(args.archive)
-        elif args.command == "send":
-            return send(args.device)
-        elif args.command == "unpack":
-            unpack(args.replace)
+        if args.command == "list":
+            for item in list_blobs(args.prefix):
+                props = item.get("properties", {})
+                print(f"{item['name']}\t{props.get('contentLength', 0)}\t{props.get('etag', '')}")
+        elif args.command == "cat":
+            cat_blob(args.name)
+        elif args.command == "put":
+            put_blob(args.file, args.name, over=args.over)
         else:
-            status()
-    except (OSError, ValueError) as error:
+            check_library(save=args.save)
+    except (OSError, ValueError, AzError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")  # a Windows console may not know every letter
     sys.exit(main())

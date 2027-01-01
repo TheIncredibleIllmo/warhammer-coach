@@ -125,11 +125,11 @@ erDiagram
 | Errors | `Result<T>`, written by us in one file | A library for this is bigger than the need |
 | Parameter limit | Reflection test, 3 at most | Holds for every agent |
 | Schema names | Prefixed with the slice name | Nested `Request` types overwrote each other in OpenAPI |
-| Army | `ArmySource` supplies every use of the army: pasted list, else list file, else practice army. Datasheets are read from local files on each request. | The pasted list is stored in `SavedList`; the files stay in the owner's folder |
-| Rules | Read from `core-rules/*.txt` on every request, never stored, English only | Same as army: book text never enters the repo or database |
+| Army | `ArmySource` supplies every use of the army: pasted list, else list file, else practice army. Datasheets come from the `Library`, which looks for changes once a minute. | The pasted list is stored in `SavedList`; the files stay in the owner's [library](library.md) |
+| Rules | Read from `core-rules/` in the `Library`, kept in memory only, English only | Same as army: book text never enters the repo or database |
 | Lesson place | Saved per lesson with a dice `Seed`, `Picks` and `Rolled`; ignored if it no longer fits | Resumes on any device and stays valid across languages |
 | Unit guide | Opens for a known unit even when the list cannot be used for lessons. Average damage is worked out in code; omitted abilities are named in `NotCounted` | See [when lessons use the practice army](product.md#the-players-army) |
-| Tests and e2e | `Army:Folder=no-folder` | They use the invented practice army, the same on every computer |
+| Tests and e2e | No `Library:Account`. A test may name a `Library:Folder` with invented texts | They use the invented practice army, the same on every computer |
 | Player | One local row, id 1 | Phase 2 adds accounts; `CardRecord` already has `PlayerId` |
 
 ## Traps
