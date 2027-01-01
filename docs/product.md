@@ -55,6 +55,12 @@ Turn flow, movement, hit rolls, wound rolls, save rolls, charging, fighting, obj
 ## Units page
 The tab **Units** explains each unit of the player's army: stats, abilities, weapons in plain words, and average damage against four typical targets (light infantry, armored squad, heavy infantry, big vehicle), worked out in code. Abilities the average leaves out are named with the weapon.
 
+## Your detachments
+`/detachments` explains what the detachments of the list do: the rule in our words with an example, enhancements with points, and stratagems with the units that can use them. The rest of the codex is folded, as printed. A cost that the photo cut off is marked, never guessed.
+
+## Your battlefield
+`/battlefield` asks what the opponent plays. Then it shows the mission, how it scores with an example, the three possible tables, and how many moves each unit needs from the home objective to the middle. Code computes the distance in a straight line; the page says that terrain is not counted. Each home objective was measured on its own map: the deployment card gives another place. Missions and maps come from a fan site, and the page says so.
+
 ## How to play this list
 `/plan` gives each unit one main job, a reason in numbers and advice. Four questions check whether the list can stop a big vehicle, clear a crowd, hold several objectives and get far quickly. The code works this out from the datasheets, never a language model. Damage numbers are averages, with everything in range. See the [jobs and checks](backend-design.md#army-plan).
 
@@ -69,9 +75,12 @@ The app also reads `<faction>/` in the owner's private [library](library.md). A 
 | :--- | :--- |
 | `army-lists/*.txt` | The list, exported from the official app |
 | `datasheets/*.md` | One unit each |
+| `*codex-detachments.md`, `*points.md` | The detachments as printed, and the points of their enhancements |
 | `army-notes.json`, key `examples` | Optional. One small case per ability of a datasheet, by its printed name: `text`, and at most one of `dice`, `bars` and `distance`. Abilities of the core rules get theirs from the code |
 | `army-notes.es.json` | Optional. The same notes in Spanish. Without it, Spanish shows the English ones |
 | `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`), `stratagems` (same fields as `Stratagem.cs`), and `abilities` (name of an ability on the datasheet, then our plain words) |
+
+`core-rules/battlefield.json`, and `battlefield.es.json` in Spanish, hold the missions in our words, and for each table its map and the place of the home objective in inches from the left and the top.
 
 A weapon that the attack lesson cannot show correctly yet stays out of the picker, with the reason.
 

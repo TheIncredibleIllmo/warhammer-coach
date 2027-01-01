@@ -17,8 +17,12 @@
 - [How to play this list](product.md#how-to-play-this-list): jobs and four checks
 - Own drawings for threat, reserves and pile-in
 - Agents side by side: Antigravity, Codex and Gemma, one lane per repo
+- [The library](library.md): every rules text in one private place, read by the app and the tools
+- [Your detachments](product.md#your-detachments) and [your battlefield](product.md#your-battlefield)
 
 ## Next, in order
+- **Related rules.** Links from an explanation to the sections behind it, found once by a local model and stored in the library. Ships when 16 of 20 hand-picked pairs are right.
+- **Scanner.** A console command that turns a scan into checked texts. Viable: on 23 clean cards the Mac's text recognition read almost every word, but lost some single numbers, so a person has to look at numbers.
 0. **Play one turn.** The [guided turn](guided-turn/README.md), planned and next.
 1. **Improve the list.** Swaps within the points, with the reason in numbers. Needs the points of the codex units.
 2. **More drawings.** Ruins and sight. Always our own, never official art.

@@ -27,6 +27,9 @@ API/
 | `POST /api/lessons/{id}/finish` | `FinishLesson` |
 | `GET /api/rules/{section}` | `GetRule` |
 | `GET /api/stratagems` | `ListStratagems` |
+| `GET /api/codex` | `GetCodex` |
+| `GET /api/battlefield` | `GetBattlefield` |
+| `GET /api/battlefield/maps/{id}` | `GetBattlefieldMap` |
 | `GET /api/army` | `GetArmy` |
 | `GET`, `PUT`, `DELETE /api/army/list` | `GetArmyList`, `SaveArmyList`, `ForgetArmyList` |
 | `GET /api/army/plan` | `GetPlan` |

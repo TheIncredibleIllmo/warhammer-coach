@@ -4,6 +4,8 @@ Latin American Spanish (`es-419`), plain, with "tú". For everybody who writes a
 
 **Stays English,** because the player reads it in the English books: names of units, weapons, stratagems, detachments and missions, weapon abilities (Torrent, Blast, Rapid Fire, Assault, Deep Strike), and the letters M, T, SV, W, LD, OC, BS, WS, S, A, D, AP, CP, VP.
 
+The battlefield page is the exception: the owner's mission cards are in Spanish, so mission and deployment names are as on those cards. The opponent's plan has both names, because an exported list is in English.
+
 | English | Spanish |
 | :--- | :--- |
 | Command, Movement, Shooting, Charge, Fight phase | fase de Mando, Movimiento, Disparo, Carga, Combate |
