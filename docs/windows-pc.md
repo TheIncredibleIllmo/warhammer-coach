@@ -50,4 +50,4 @@ Qwen takes one-file tasks from the Mac's runner over Tailscale. The PC needs not
 | `tools/claims.py`, `run_task.py`, `run_tasks.py` and `usage.py` are Unix only (`fcntl`), and `python3` opens the Microsoft Store stub (Python 3.14 is installed as `python.exe` only) | No agent hooks, no runner and no pre-commit check. Commit on the Mac, or run `git commit` in a Linux container so the check still runs |
 | Cline | `tools/run_task.py` cannot run a local model task here |
 | devtunnel | `tools/tunnel.sh` cannot run here |
-| Tried end to end | A reboot is not tried yet. From the Mac, Ollama answers over Tailscale; SSH is refused until the Mac's key is added |
+| Tried end to end | A reboot is not tried yet. From the Mac, Ollama and SSH answer over Tailscale. `az` cannot use the desktop sign-in over SSH, so run `tools/rules.py` on the PC itself |
