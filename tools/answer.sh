@@ -3,6 +3,8 @@
 set -eu
 [ $# -eq 4 ] || { sed -n 2p "$0" >&2; exit 2; }
 owner=TheIncredibleIllmo repo=$1 pr=$2 comment=$3
+# A short name works too: api, ui, e2e or extractor.
+case "$repo" in warhammer-coach*) ;; *) repo=warhammer-coach-$repo ;; esac
 gh api "repos/$owner/$repo/pulls/$pr/comments/$comment/replies" -f body="$4" --silent
 # shellcheck disable=SC2016 # the $ belong to GraphQL
 thread=$(gh api graphql -F pr="$pr" -f owner="$owner" -f repo="$repo" -f query='
