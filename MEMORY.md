@@ -22,6 +22,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 
 - A test sheet of mine was in the wrong format. The agent bent the product code to fit it, and everything was green. In a review, ask of each odd line: which real input needs this?
 - The runner undoes changes outside its task. Generate files such as `schema.d.ts` after the run in that repo, not during it.
+- A contract test of mine broke the lint, so right work failed twice. Lint your own tests before you hand out.
 
 ## Reporting
 - "The app runs" was said of an app that was stopped. Ask it first, then say it.
@@ -31,6 +32,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Dice are random. A test that needs a certain result sets the seed, or repeats until it has one. The runner runs new tests five times; name the fast command in `repeat:`.
 - A page test with a dropdown finds it by role: its label also contains the options.
 - Look at how the page really gets there. Two questions come before the attack of a shooting lesson.
+- The rules text ends some headings with a control character, and invented test data did not. A parser of it needs a test with one.
 
 ## Tools
 - Two sources may give different places for the same thing: the deployment card and the table map put the home objective 4 inches apart. Measure the one the player sees.
@@ -46,3 +48,4 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - git add of a folder also takes editor swap files. Read the list of staged files before a commit.
 - A copy of the project is not a sandbox: a model wrote into the real one by absolute path. The guard now refuses it for file tools, not for shell commands.
 - Cline ends the whole session when a hook refuses a call, and does not show the model why.
+- A local embedding model put the right rule section in its top three for 6 of 20 explanations at best. Do not retry that without a new method.
