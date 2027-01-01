@@ -59,7 +59,7 @@ The tab **Units** explains each unit of the player's army: stats, abilities, wea
 `/detachments` explains what the detachments of the list do: the rule in our words with an example, enhancements with points, and stratagems with the units that can use them. The rest of the codex is folded, as printed. A cost that the photo cut off is marked, never guessed.
 
 ## Your battlefield
-`/battlefield` asks what the opponent plays. Then it shows the mission, how it scores with an example, the three possible tables, and how many moves each unit needs from the home objective to the middle. Code computes the distance in a straight line; the page says that terrain is not counted. Each home objective was measured on its own map: the deployment card gives another place. Missions and maps come from a fan site, and the page says so.
+`/battlefield` asks what the opponent plays. Then it shows the mission, how it scores with an example, the three possible tables, and how many moves each unit needs from the home objective to the middle. Code computes the distance in a straight line; the page says that terrain is not counted. Each home objective was measured on its own map: the deployment card gives another place. Missions and maps come from a fan site, and the page says so. A short text explains "territory": your half of the table, which holds your deployment zone, split from the opponent's half by a dashed line on the map. Its source is in the library, `core-rules/5-mission-terms.md`.
 
 ## How to play this list
 `/plan` gives each unit one main job, a reason in numbers and advice. Four questions check whether the list can stop a big vehicle, clear a crowd, hold several objectives and get far quickly. The code works this out from the datasheets, never a language model. Damage numbers are averages, with everything in range. See the [jobs and checks](backend-design.md#army-plan).
@@ -91,7 +91,7 @@ A weapon that the attack lesson cannot show correctly yet stays out of the picke
 | **Incursion** | **1000** | **2** | **5** | **44" x 60"** | **now** |
 | Strike Force | 2000 | 3 | 5 | 44" x 60" | later |
 
-Detachment points are confirmed by the local 11th edition files. Incursion's table and rounds come from public guides. The Combat Patrol row is unverified: check it against the rulebook before switching it on.
+Detachment points are confirmed by the 11th edition files in the library. Incursion's table and rounds come from public guides. The Combat Patrol row is unverified: check it against the rulebook before switching it on.
 
 ### Adding a size
 1. Set `Playable` in `GameFormat.All` and verify its numbers.

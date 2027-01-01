@@ -18,21 +18,25 @@
 - Own drawings for threat, reserves and pile-in
 - Agents side by side: Antigravity, Codex and Gemma, one lane per repo
 - [The library](library.md): every rules text in one private place, read by the app and the tools
-- [Your detachments](product.md#your-detachments) and [your battlefield](product.md#your-battlefield)
+- [Your detachments](product.md#your-detachments) and [your battlefield](product.md#your-battlefield), with "territory" explained
+- Clearer review instructions: the reviewer opens every file, dull ones too
+- Private dev tunnel to show the app on a phone (`tools/tunnel.sh`)
 
 ## Next, in order
-- **Related rules.** Links from an explanation to the sections behind it, found once by a local model and stored in the library. Ships when 16 of 20 hand-picked pairs are right.
-- **Scanner.** A console command that turns a scan into checked texts. Viable: on 23 clean cards the Mac's text recognition read almost every word, but lost some single numbers, so a person has to look at numbers.
-0. **Play one turn.** The [guided turn](guided-turn/README.md), planned and next.
-1. **Improve the list.** Swaps within the points, with the reason in numbers. Needs the points of the codex units.
-2. **More drawings.** Ruins and sight. Always our own, never official art.
-3. **More list advice.** Who protects whom, which stratagems fit which unit, and what to do in each round.
-4. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds and Lethal Hits are done. The [remaining weapons](rules-check.md#not-taught-and-why) have no lesson yet; the picker says why.
-5. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
-6. **Play a turn with choices.** Slices 2 and 3 of the guided turn.
-7. **Ask a rule.** Local search plus Ollama, always showing the source section.
-8. **Full 1000-point match.** Five guided rounds. The graduation game.
-9. **Beside the table.** A cheat sheet, phase checklist and trackers for real games.
+1. **Scanner.** A console command that turns a scan into checked texts. Viable: on 23 clean cards the Mac's text recognition read almost every word, but lost some single numbers, so a person has to look at numbers.
+2. **Play one turn.** The [guided turn](guided-turn/README.md), planned and next.
+3. **Improve the list.** Swaps within the points, with the reason in numbers. Needs the points of the codex units.
+4. **More drawings.** Ruins and sight. Always our own, never official art.
+5. **More list advice.** Who protects whom, which stratagems fit which unit, and what to do in each round.
+6. **Every weapon in the attack lesson.** Rolled attacks and damage, Devastating Wounds and Lethal Hits are done. The [remaining weapons](rules-check.md#not-taught-and-why) have no lesson yet; the picker says why.
+7. **Leaders in the attack lesson.** A character that joined a squad, with its abilities.
+8. **Play a turn with choices.** Slices 2 and 3 of the guided turn.
+9. **Ask a rule.** Local search plus Ollama, always showing the source section.
+10. **Full 1000-point match.** Five guided rounds. The graduation game.
+11. **Beside the table.** A cheat sheet, phase checklist and trackers for real games.
+
+## Tried, not shipped
+- **Related rules.** Links from an explanation to the sections behind it, found by a local model. Best case: 6 of 20 hand-picked pairs in the top three, 16 needed. Kept on the extractor branch `claude/related`; do not retry without a new method.
 
 ## Later
 - Hosting. The pipelines stop at a package: it costs money and needs accounts first
