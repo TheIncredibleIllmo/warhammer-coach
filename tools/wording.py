@@ -12,9 +12,12 @@ from pathlib import Path
 
 LONGEST = 20  # words in one sentence
 SKIP = ("bin", "obj", "node_modules")
+IN_A_FOLDER = ("*.cs", "en.ts", "es.ts", "army-notes*.json", "battlefield*.json")
+# "die" as a verb follows a plural noun or one of these words. "this die" is a noun again.
+VERB = "".join(rf"(?<!\b{word} )" for word in ("they", "you", "can", "may", "must", "will", "to", "who", "not"))
 BANNED = {
     "en": [
-        (r"\b(die|dies)\b(?! (?:in|of|from|at)\b)", 'say "dice", also for one'),
+        (rf"{VERB}(?<!s )\bdie\b|\bthis die\b", 'say "dice", also for one'),
         (r"\b\d+ (?:better|worse|harder|easier)\b", 'say what to add: "add 1 to the roll"'),
         (r"\bwould (?:lose|otherwise)\b", "say what happens, not what would have happened"),
     ],
@@ -64,8 +67,8 @@ def pairs_cs(text):
 
 
 def texts_ts(text):
-    for found in re.finditer(r"'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`", text):
-        yield text.count("\n", 0, found.start()) + 1, re.sub(r"\$(\{[^}]*\})", r"\1", found[1] or found[2] or "")
+    for found in re.finditer(r"""'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`|"((?:[^"\\\n]|\\.)*)"(?!\s*:)""", text):
+        yield text.count("\n", 0, found.start()) + 1, re.sub(r"\$(\{[^}]*\})", r"\1", found[1] or found[2] or found[3] or "")
 
 
 def texts_json(value, path=""):
@@ -103,7 +106,13 @@ def problems(language, text):
 
 
 def numbers(text):
-    return sorted(re.findall(r"\{[^{}]*\}|\d+", text))
+    return sorted(re.findall(r"\d+", re.sub(r"\{[^{}]*\}", "", text)))
+
+
+def values(text):
+    """Every value shown, such as unit.Move. Words inside a placeholder may differ between the languages."""
+    shown = " ".join(re.findall(r"\{[^{}]*\}", text))
+    return set(re.findall(r"\b[a-z]\w*(?:\.\w+)+", re.sub(r'"[^"]*"', "", shown)))
 
 
 def check(path):
@@ -112,8 +121,16 @@ def check(path):
         for problem in problems(language, text):
             yield f"{path}:{place} [{language}] {problem}\n    {text}"
     for place, english, spanish in pairs:
-        if [n for n in numbers(english) if n[0] != "{"] != [n for n in numbers(spanish) if n[0] != "{"]:
+        if numbers(english) != numbers(spanish):
             yield f"{path}:{place} the two languages have different numbers\n    {english}\n    {spanish}"
+        elif values(english) != values(spanish):
+            yield f"{path}:{place} the two languages show different values\n    {english}\n    {spanish}"
+
+
+def files_in(path):
+    """The file itself, or every file with texts in a folder."""
+    found = sorted({f for name in IN_A_FOLDER for f in path.rglob(name)}) if path.is_dir() else [path]
+    return [f for f in found if not set(f.parts) & set(SKIP)]
 
 
 def main():
@@ -121,7 +138,7 @@ def main():
     parser.add_argument("paths", nargs="+", type=Path)
     parser.add_argument("--list", action="store_true", help="print every text instead of checking it")
     args = parser.parse_args()
-    files = [f for p in args.paths for f in (sorted(p.rglob("*.cs")) if p.is_dir() else [p]) if not set(f.parts) & set(SKIP)]
+    files = [f for path in args.paths for f in files_in(path)]
     if args.list:
         for path in files:
             for place, language, text in read(path)[0]:

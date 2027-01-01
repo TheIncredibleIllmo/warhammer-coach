@@ -27,6 +27,7 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - Every check was green and the owner still found texts that nobody could understand. No check reads like a beginner: `docs/wording.md` is the specification, and a review reads each text aloud, in both languages.
 - Told to avoid one phrase, an agent wrote a stiffer one ("meets the listed requirement (5+)") and changed the test to match. Look at each changed test line first: it shows where the text got worse.
 - A new commit check refused its own author, because the file still held an old problem. I then cleaned that file by hand, and the task for it could not start: its check had nothing left to find. Run each `verify` again after you touch a task's files.
+- I put a rule that only fan sites confirm into an app text, and the review stopped it. What the library marks as unverified stays out of `en.ts` and `es.ts`: name the word and point to the cards.
 - A search for texts that tests pin missed sentences with a name filled in. Run the integration tests too before you call a rewording done.
 
 ## Reporting

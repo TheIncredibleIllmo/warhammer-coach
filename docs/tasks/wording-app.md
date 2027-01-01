@@ -19,7 +19,7 @@ Must not change:
 For these files:
 - Work on the sentences. Buttons, page titles, labels and menu words are short already and dozens of tests use them: keep them, unless one is really unclear.
 - "Check that the API is running" means nothing to a player: say instead that the app's server is not answering, and what to do. Use the same words everywhere. The check fails while "API" stands in a text.
-- On the battlefield page nobody explains two words of the secondary missions. Add to `secondariesNote`, short: "Fixed: you choose two before the battle and keep them. Tactical: you draw two at the start of your Command phase." Also say there that a home objective is the one on your own side of the table.
+- On the battlefield page nobody explains two words of the secondary missions. Add to `secondariesNote`, short, that Fixed and Tactical are two ways to play these missions with different points, and that the mission deck explains both. Also say there that a home objective is the one on your own side of the table.
 - Words such as "datasheet", "enhancement", "deployment zone" or "XP" get a few words of explanation where a page shows them first, if there is room.
 - Mind the phone: a text on a button or in a row does not get longer.
 - In `mocks/lessons.ts` only replace "die" with "dice" where it means the cube in our own explanations, and change the tests and stories that look for these texts. The line that starts with "▪" imitates a printed page and stays.
