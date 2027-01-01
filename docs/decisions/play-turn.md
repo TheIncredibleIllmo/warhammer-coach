@@ -53,7 +53,8 @@ The last step says it again with the numbers of this turn, in its own version fo
 - [x] English and Mexican Spanish have the same steps, dice and answers.
 - [ ] A first-time player understands each step without outside help (`play-tester`).
 
-Ticked by tests over hundreds of turns. The last one: `teacher` and `rules-checker` found about 20 points, and a play-test found 5 more. All of those are fixed since 2027-01-01.
+Ticked by tests over hundreds of turns. The last one: `teacher` and `rules-checker` found about 20 points, and a play-test found 5 more. All of those are fixed since 2027-01-01. A second play-test that day, 9 turns, found those 5 solved and 4 new serious points: numbers of a fight that did not add up, and a cover drawing that showed the wrong thing. They are fixed too, but nobody has play-tested them again, so the last box stays open.
 
 ## Known and left for later
+- From the second play-test: "Assault", "battle-shock" and "Command Point" are used before they are explained. Nothing says why the unit that charges does not shoot first. The ticks on the table strip (6" each) have no explanation. The charge drawing uses circles for a unit that is a square on the strip.
 - Abilities of the player's own units are not counted, and step 1 says so.

@@ -35,3 +35,6 @@ On "Your list", a section "Ideas for your list" right under the units: at most f
 - [x] A list that is full, or without prices, or with unknown units still opens.
 
 Ticked by tests with invented units, by working out two of the real swaps by hand, and by looking at the page on a phone in English and on a desktop in Spanish. No separate `acceptance` check was made.
+
+## Known and left for later
+- A tiny difference, such as 2.2 to 2.1, is called "worse" just like a big one.
