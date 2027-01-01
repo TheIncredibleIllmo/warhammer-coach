@@ -13,7 +13,7 @@ flowchart LR
 ```
 
 ## How we teach
-The player has never held the dice. Take them by the hand, on every screen.
+The player has never held the dice, and the game is hard enough to overwhelm them. The app turns the hard parts into easy ones: it guides, it is fun, and it shows more than it tells. How to write for that: [`wording.md`](wording.md).
 
 1. **Lesson first, cards later.** A lesson explains. A card only repeats what a lesson has shown, and links back to it.
 2. **Every step has the same order:** read, look at the numbers, decide, roll, see what it means.
