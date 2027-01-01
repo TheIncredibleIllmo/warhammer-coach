@@ -1,6 +1,6 @@
 # Spanish words
 
-Latin American Spanish (`es-419`), plain, with "tú". For everybody who writes a text the player reads.
+Mexican Spanish, plain, with "tú" (the app calls it `es-419`). For everybody who writes a text the player reads. How to write: [`wording.md`](wording.md).
 
 **Stays English,** because the player reads it in the English books: names of units, weapons, stratagems, detachments and missions, weapon abilities (Torrent, Blast, Rapid Fire, Assault, Deep Strike), and the letters M, T, SV, W, LD, OC, BS, WS, S, A, D, AP, CP, VP.
 
@@ -25,7 +25,8 @@ The battlefield page is the exception: the owner's mission cards are in Spanish,
 | objective, reserves | objetivo, reserva |
 | territory, deployment zone | territorio, zona de despliegue |
 | stratagem, Command Point | estratagema, Punto de Mando |
-| roll, die, re-roll | tirada (tirar), dado, volver a tirar |
+| roll, dice (also for one), re-roll | tirada (tirar), dado, volver a tirar |
+| add 1 to the roll | suma 1 a la tirada |
 | lesson, card, drill | lección, carta, sesión |
 
 - "una unidad enemiga Iron Walker" avoids guessing the gender of a name.
