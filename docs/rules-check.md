@@ -34,6 +34,8 @@ Mission rules are not in the rulebook. They come from the [mission deck on Wahap
 | Reserves | At most half of your points. From round 2, more than 8" from enemies, gone after round 3 | 20.01-20.04 |
 | Leaders | One leader for each squad | 24.22 |
 | Before the battle | Mission, table, attacker and defender, secondaries, reserves, deploy (defender first), roll for first turn | Mission deck |
+| Detachments | The two of the list: rule and enhancements | The owner's codex |
+| Missions | The five primary missions of one plan, and 18 secondary missions | Cards of a fan site, not compared with the official ones |
 | Points | Main mission 45, secondary 45, painted army 10 | Mission deck |
 
 ## What the check changed
@@ -48,6 +50,8 @@ Mission rules are not in the rulebook. They come from the [mission deck on Wahap
 ## Not taught, and why
 | Gap | Reason |
 | :--- | :--- |
+| What "territory" means on a mission card | None of our texts defines it. The app uses the word and does not explain it |
+| How a secondary card leaves the hand, and limits over the whole game | Not on the cards we have |
 | Flamers with Fire Overwatch | One rule says they always hit, the other says only a 6 hits. No official answer found |
 | Command Points at the start of the battle | No source says that you start with any |
 | Some attack lesson weapons | Both Lethal Hits and Devastating Wounds need a choice; limited abilities such as `DEVASTATING WOUNDS: INFANTRY` and abilities the reader does not know have no lesson. The picker says why |

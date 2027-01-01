@@ -30,6 +30,10 @@ UI/
 
 `/list` opens `ListPage`. After saving or forgetting a list, it invalidates the army list, army, unit, plan, lessons and stratagems queries; active queries are fetched again.
 
+`/detachments` opens `DetachmentsPage`. It reuses `AbilityCard` and `StratagemItem`; a stratagem without a note is a `PrintedStratagem`, in English.
+
+`/battlefield` opens `BattlefieldPage`. The chosen opponent is local state. The maps are pictures of the API, loaded late; when one fails, a sentence takes its place.
+
 `/plan` opens `PlanPage`. Its TanStack `planQuery` fetches `GET /api/army/plan`. It shows the jobs and checks, links each unit to its guide, and offers a retry on failure. An unknown job has no job badge.
 
 ## Language
