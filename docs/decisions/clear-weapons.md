@@ -25,7 +25,7 @@ A beginner opens a unit and cannot use what stands there. Words are not explaine
 | Nothing, usually | The line adds "With luck: 5 of 12", the most that happens in at least one of six cases | One big shot at a vehicle misses more often than not, and is still the right weapon |
 | Strong, fair, weak | At least half of the target usually goes, at least a quarter, less. "No use" only when luck does not help either | A word is faster to read than a number |
 | Best target | The largest average part of the target, never more than it has | The same for all four targets |
-| Which mode | One line for each target: "A crowd of light soldiers: use Infernus" | Three cards with a best target each did not say which mode to pick |
+| Which mode | One line for each target: "A crowd of light soldiers: use Flare" | Three cards with a best target each did not say which mode to pick |
 | Who the targets are | Once, above the weapons | The same four lines under every weapon made the page twice as long |
 | T, SV, W of the target | One line under the name, in words | Not needed to choose |
 | Several modes of one weapon | One card, "pick one mode each time" | Three cards looked like three weapons |
