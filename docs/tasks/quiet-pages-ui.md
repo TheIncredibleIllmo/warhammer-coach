@@ -3,7 +3,7 @@ role: implementer
 level: 2
 edit: UI/src/features/battlefield/BattlefieldPage.tsx, UI/src/app/App.stories.tsx, UI/src/features/training/PracticePage.tsx, UI/src/features/player/PlayerPage.tsx, UI/src/features/player/FormatList.tsx, UI/src/features/player/FormatList.stories.tsx, UI/src/features/player/PlayerForm.stories.tsx, UI/src/app/app.test.tsx, UI/src/app/pages.stories.tsx, UI/src/app/rules-pages.stories.tsx, UI/src/i18n/en.ts, UI/src/i18n/es.ts
 read: UI/src/features/player/PlayerForm.tsx, .agents/skills/ui-design/SKILL.md, docs/spanish.md
-verify: cd UI && npm run -s check && npm run -s test:unit && npx vitest run --project storybook src/features/player src/features/battlefield src/app
+verify: cd UI && grep -q "Cards per practice round" src/i18n/en.ts && grep -q "You can skip these in your first games" src/i18n/en.ts && ! grep -rq Callsign src/features src/i18n && npm run -s check && npm run -s test:unit && npx vitest run --project storybook src/features/player src/features/battlefield src/app
 ---
 Two pages show a beginner things they do not need yet. Make them quiet.
 

@@ -3,7 +3,7 @@ role: implementer
 level: 2
 edit: API/src/Api/Features/Armies/ArmyPlan.cs, API/tests/Api.UnitTests/ArmyPlanTests.cs
 read: API/src/Api/Features/Armies/GetPlan.cs, API/src/Api/Features/Armies/Unit.cs, docs/wording.md, docs/spanish.md
-verify: cd API && dotnet build -warnaserror && dotnet test --project tests/Api.UnitTests
+verify: cd API && grep -q "Your best unit for this is" tests/Api.UnitTests/ArmyPlanTests.cs && grep -q "Get close first" tests/Api.UnitTests/ArmyPlanTests.cs && dotnet build -warnaserror && dotnet test --project tests/Api.UnitTests
 ---
 The plan gives advice that does not fit the unit. Write the failing tests first, with invented units.
 

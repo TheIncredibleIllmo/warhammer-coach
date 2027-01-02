@@ -3,7 +3,7 @@ role: implementer
 level: 2
 edit: UI/src/features/enemies/EnemyCard.tsx, UI/src/features/enemies/EnemyCard.stories.tsx, UI/src/app/enemies.test.tsx, UI/src/app/enemies.stories.tsx, UI/src/i18n/en.ts, UI/src/i18n/es.ts
 read: UI/src/features/enemies/EnemyPage.tsx, UI/src/components/HelpBox.tsx, .agents/skills/ui-design/SKILL.md, docs/spanish.md
-verify: cd UI && npm run -s check && npx vitest run src/app/enemies.test.tsx src/i18n && npx vitest run --project storybook src/features/enemies src/app/enemies.stories.tsx
+verify: cd UI && grep -q "<details" src/features/enemies/EnemyCard.tsx && grep -q "Practice with one weapon" src/i18n/en.ts && grep -q "Your best answer" src/i18n/en.ts && npm run -s check && npx vitest run src/app/enemies.test.tsx src/i18n && npx vitest run --project storybook src/features/enemies src/app/enemies.stories.tsx
 ---
 An enemy page is thousands of pixels long and every unit is open. A beginner gets lost. Each enemy unit starts closed and shows only what helps to choose.
 

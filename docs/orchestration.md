@@ -166,7 +166,7 @@ A new role needs a job that comes back often and that no role covers. Looked at 
 ## Flow
 ```mermaid
 flowchart TB
-  idea[Next item in roadmap.md] --> spec[Owner decision in docs/decisions/name.md,<br/>tasks in docs/tasks]
+  idea[Next item in roadmap.md] --> spec[Decision in docs/decisions/name.md,<br/>tasks in docs/tasks]
   spec --> size{run_task.py:<br/>how big?}
   size -->|one file, no decisions| gemma[Gemma]
   size -->|one slice or feature| agy[Level 2]
@@ -228,7 +228,7 @@ Tried for real on 2026-12-30: with a file held by Claude Code, Antigravity and C
 ## Prompts
 Skills are the slash commands in all tools.
 
-- **Decision (owner, with Claude):** `Write docs/decisions/<name>.md for <feature>, one "Done when" per promise. No code.`
+- **Decision (Claude, as product owner):** `Write docs/decisions/<name>.md for <feature>, one "Done when" per promise. No code.`
 - **Any work:** `/write-task`, then `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md`
 - **Pull requests:** `/answer-review`
 - **Taught texts (Claude):** `Use the rules-checker on <file>`
