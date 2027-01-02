@@ -22,7 +22,9 @@ A beginner opens a unit and cannot use what stands there. Words are not explaine
 | Damage | "Usually removes 3 of 5 models". Big targets: "9 of 12 wounds" | Models leave the table, not averages |
 | "Usually" | The most that happens in at least half of all cases. Code works out the chance of every result | An average of 13.9 on 10 wounds is nonsense |
 | How damage is given out | One attack after another, the hurt model first. What is left over after a model is removed is lost | Core rules 05 and 06.02 |
-| Strong, fair, weak | At least half of the target, at least a quarter, less | A word is faster to read than a number |
+| Nothing, usually | The line adds "With luck: 5 of 12", the most that happens in at least one of six cases | One big shot at a vehicle misses more often than not, and is still the right weapon |
+| Strong, fair, weak | On average at least half of the target, at least a quarter, less. "No use" only when luck does not help either | A word is faster to read than a number |
+| Best target | The largest average part of the target, never more than it has | The same for all four targets |
 | T, SV, W of the target | One line under the name, in words | Not needed to choose |
 | Several modes of one weapon | One card, "pick one mode each time" | Three cards looked like three weapons |
 | Words of the army, such as the doctrines | In the library's `army-notes.json`, key `words` | They come from the owner's codex |
