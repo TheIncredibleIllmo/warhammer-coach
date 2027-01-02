@@ -152,6 +152,7 @@ A role is a short description of how to do one kind of job. The files in `.agent
 | `play-tester` | Look at the screens as a first-time player, change nothing | Claude Code only |
 | `teacher` | Judge whether a feature makes the game easier to learn, change nothing | Claude Code only |
 | `acceptance` | Check a finished feature against the product owner's promises, change nothing | Claude Code only |
+| `ux-validator` | Judge whether a screen is friendly and easy to understand, change nothing | Claude Code only |
 
 The **product owner** is the orchestrator, not a role of its own: two deciders would only disagree. It writes each decision with its promises ("Done when") in `docs/decisions/<feature>.md` before anybody builds. `teacher` reads that decision before it is built and the screen afterwards. `acceptance` checks the promises at the end. Both only read.
 

@@ -1,6 +1,6 @@
 ---
 name: ux-validator
-description: Validates the UI and UX of a screen for a friendly, easy-to-understand interface: plain words, one clear next step, calm look, readable and forgiving. Never edits. Use after any screen the player or owner sees has changed, before the review.
+description: Validates the UI and UX of a screen for a friendly, easy-to-understand interface. It checks plain words, one clear next step, calm look, readable and forgiving. Never edits. Use after any screen the player or owner sees has changed, before the review.
 model: sonnet
 tools: Read, Grep, Glob, Bash
 ---
