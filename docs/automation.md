@@ -23,6 +23,7 @@ flowchart LR
 | Keep agents off each other's files | automatic, with [limits](orchestration.md#two-agents-at-once) |
 | Checks at commit, pipeline, auto-merge | automatic |
 | Split a goal into tasks, review, answer the reviewer | Claude Code, started by the owner. Skills `write-task` and `answer-review` |
+| Docs and the owner's notes after a feature | Claude Code runs the roles `documenter` and `obsidian-keeper`; no script. See [the flow](orchestration.md#flow) |
 
 ## Next steps
 1. **A copy for each task.** Works since 2026-12-30, started by hand ([how](orchestration.md#a-copy-per-task)). Next: the runner makes and removes it by itself.

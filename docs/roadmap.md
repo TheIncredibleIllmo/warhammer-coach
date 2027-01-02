@@ -26,6 +26,7 @@
 - [Scanner](library.md#scan-a-card): a photo becomes a draft, read twice, and a person checks every number
 - [Ideas for your list](decisions/improve-list.md): weapon swaps within the free points, with the reason in numbers
 - Drawings for walls and for hiding in a ruin
+- Visual extractor: a local screen for the extractor scripts, in the extractor repo under `visual/` (merged 2027-01-01)
 
 ## Next, in order
 1. **New units for the list.** Needs the points of the codex units: photos of them, read with the scanner.

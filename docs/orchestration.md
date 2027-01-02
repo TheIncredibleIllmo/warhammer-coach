@@ -141,13 +141,13 @@ happened twice becomes a task for a tool. `tools/usage.py drift` says whether it
 Long sessions forget and cost more: the longest one so far had 26 summaries. Claude Code works on one feature per session and hands over in `CONTINUE.md`, which git ignores. A hook shows it when a session starts, and `tools/run_task.py` keeps the last eight results in it, so they survive a session that is cut off. After the second summary it finishes its task and stops. The other agents always start fresh: their hand-over is the note that `tools/run_task.py` writes.
 
 ## Roles
-A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in three places: a task names one with `role:`, and Claude Code reads the same files as subagents (`.claude/agents`). Codex gets the role through its task.
+A role is a short description of how to do one kind of job. The files in `.agents/roles/` work in three places: a task names one with `role:`, and Claude Code reads the same files as subagents (`.claude/agents` is a link to that folder). Codex gets the role through its task; `.codex/agents` holds seven of them, not the four that are Claude Code only.
 
 | Role | Job | Usually done by |
 | :--- | :--- | :--- |
 | `implementer` | Build from a spec, more than one file | Antigravity or Codex |
 | `tester` | Tests that fail when the code breaks | Gemma for one file, others for more |
-| `documenter` | Keep docs true and short | Antigravity. Gemma for one new page |
+| `documenter` | Keeps the README, docs and skills true after a change, and documents the agentic and app workflows. Short, with links | Antigravity. Gemma for one new page |
 | `translator` | English and Spanish texts | Antigravity or Codex |
 | `reviewer` | Find faults, change nothing | Claude Code only |
 | `rules-checker` | Compare what we teach with the rulebook, change nothing | Claude Code only |
@@ -155,6 +155,7 @@ A role is a short description of how to do one kind of job. The files in `.agent
 | `teacher` | Judge whether a feature makes the game easier to learn, change nothing | Claude Code only |
 | `acceptance` | Check a finished feature against the product owner's promises, change nothing | Claude Code only |
 | `ux-validator` | Judge whether a screen is friendly and easy to understand, change nothing | Claude Code only |
+| `obsidian-keeper` | Keep the owner's private notes in the `Warhammer Coach` folder of Obsidian true, change no other folder | Claude Code only |
 
 The **product owner** is the orchestrator, not a role of its own: two deciders would only disagree. It writes each decision with its promises ("Done when") in `docs/decisions/<feature>.md` before anybody builds. `teacher` reads that decision before it is built and the screen afterwards. `acceptance` checks the promises at the end. Both only read.
 
@@ -165,7 +166,7 @@ A new role needs a job that comes back often and that no role covers. Looked at 
 ## Flow
 ```mermaid
 flowchart TB
-  idea[Next item in roadmap.md] --> spec[Claude writes docs/specs/name.md]
+  idea[Next item in roadmap.md] --> spec[Owner decision in docs/decisions/name.md,<br/>tasks in docs/tasks]
   spec --> size{run_task.py:<br/>how big?}
   size -->|one file, no decisions| gemma[Gemma]
   size -->|one slice or feature| agy[Level 2]
@@ -182,7 +183,12 @@ flowchart TB
   review -->|clean| commit[Local commit in that repo, hooks check again]
   commit --> push{{Owner approves the push}}
   push --> pr[Pull request, auto-merge on] --> gate[Pipeline, Claude review, conversations] --> main[main]
+  main --> done[End of every feature] --> documenter[documenter: docs of the repos]
+  done --> obsidian[obsidian-keeper: the owner's notes]
+  documenter & obsidian --> continue[Claude: CONTINUE.md]
 ```
+
+At the end of every feature, once its change is on `main`, two roles run: `documenter` makes the README, docs and skills true, and `obsidian-keeper` makes the notes in Obsidian true. Claude Code then writes `CONTINUE.md`.
 
 The gate is drawn in [architecture.md](architecture.md). Claude Code fixes high and medium findings, then uses `tools/answer.sh <repo> <pr> <comment> "<text>"` to reply and resolve. Use the first comment's ID in the conversation.
 
@@ -222,11 +228,11 @@ Tried for real on 2026-12-30: with a file held by Claude Code, Antigravity and C
 ## Prompts
 Skills are the slash commands in all tools.
 
-- **Spec (Claude):** `Write docs/specs/<name>.md for <feature>. No code.`
+- **Decision (owner, with Claude):** `Write docs/decisions/<name>.md for <feature>, one "Done when" per promise. No code.`
 - **Any work:** `/write-task`, then `tools/run_tasks.py docs/tasks/<one>.md docs/tasks/<two>.md`
 - **Pull requests:** `/answer-review`
 - **Taught texts (Claude):** `Use the rules-checker on <file>`
-- **By hand in Antigravity:** `/new-slice Implement docs/specs/<name>.md. Change nothing outside it.`
+- **By hand in Antigravity:** `/new-slice Implement docs/tasks/<name>.md. Change nothing outside it.`
 - **Review (Claude):** `/review-slice <name>`
 
 ## Hooks

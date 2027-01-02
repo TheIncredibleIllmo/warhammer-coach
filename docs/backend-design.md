@@ -34,6 +34,7 @@ API/
 | `GET /api/opponents`, `GET /api/opponents/{id}` | `ListOpponents`, `GetOpponent` |
 | `GET`, `PUT`, `DELETE /api/army/list` | `GetArmyList`, `SaveArmyList`, `ForgetArmyList` |
 | `GET /api/army/plan` | `GetPlan` |
+| `GET /api/army/swaps` | `GetSwaps` |
 | `GET /api/army/units/{id}` | `GetUnit` |
 
 `GET /api/army/list` describes the list and its known units. `PUT` saves pasted text and returns the description. `DELETE` forgets the pasted list.
