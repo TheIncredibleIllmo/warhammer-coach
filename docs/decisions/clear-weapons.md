@@ -34,15 +34,19 @@ A beginner opens a unit and cannot use what stands there. Words are not explaine
 | Long pages | Enemy units, optional missions and enhancements start closed | One thing at a time. The library does not say which character may carry an enhancement, so all of them start closed |
 
 ## Done when
-- [ ] Strategic Acumen opens all three doctrines, in both languages.
-- [ ] No weapon ability stands twice on a unit page.
-- [ ] No number on a unit page is without a word that says what it counts, and whose models are meant.
-- [ ] No weapon removes more than the target has.
-- [ ] A weapon with modes is one card.
-- [ ] The small window works by touch, mouse and keyboard, and closing it returns to the same place.
-- [ ] `teacher` and `ux-validator` looked at the new screens.
+- [x] Strategic Acumen opens all three doctrines, in both languages.
+- [x] No weapon ability stands twice on a unit page.
+- [x] No number on a unit page is without a word that says what it counts, and whose models are meant.
+- [x] No weapon removes more than the target has.
+- [x] A weapon with modes is one card.
+- [x] The small window works by touch, mouse and keyboard, and closing it returns to the same place.
+- [x] `teacher` and `ux-validator` looked at the new screens.
 
 ## Known and left for later
 - The plan, the enemy pages and the list ideas still use the old average, which can count lost damage. They need the same calculation.
 - The first roll of a dice comes late, in the fourth lesson.
 - Close and far for Rapid Fire and Melta in the answer.
+- "SUSTAINED HITS 2: NON-MONSTER/VEHICLE" on a button is a riddle. Better: "SUSTAINED HITS 2 (not against monsters or vehicles)".
+- Melta and Rapid Fire are not in the answer, only named under it. So a melta weapon may point at a squad although it is for vehicles up close.
+- At 320 px the Spanish tabs at the bottom nearly touch.
+- The rest of the codex is English on the Spanish page.
