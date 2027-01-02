@@ -23,12 +23,14 @@ A beginner opens a unit and cannot use what stands there. Words are not explaine
 | "Usually" | The most that happens in at least half of all cases. Code works out the chance of every result | An average of 13.9 on 10 wounds is nonsense |
 | How damage is given out | One attack after another, the hurt model first. What is left over after a model is removed is lost | Core rules 05 and 06.02 |
 | Nothing, usually | The line adds "With luck: 5 of 12", the most that happens in at least one of six cases | One big shot at a vehicle misses more often than not, and is still the right weapon |
-| Strong, fair, weak | On average at least half of the target, at least a quarter, less. "No use" only when luck does not help either | A word is faster to read than a number |
+| Strong, fair, weak | At least half of the target usually goes, at least a quarter, less. "No use" only when luck does not help either | A word is faster to read than a number |
 | Best target | The largest average part of the target, never more than it has | The same for all four targets |
+| Which mode | One line for each target: "A crowd of light soldiers: use Infernus" | Three cards with a best target each did not say which mode to pick |
+| Who the targets are | Once, above the weapons | The same four lines under every weapon made the page twice as long |
 | T, SV, W of the target | One line under the name, in words | Not needed to choose |
 | Several modes of one weapon | One card, "pick one mode each time" | Three cards looked like three weapons |
 | Words of the army, such as the doctrines | In the library's `army-notes.json`, key `words` | They come from the owner's codex |
-| Damaged | The app says that it does not know what changes | Our rules text has no such rule, and an older edition does not count |
+| Damaged | "Subtract 1 from the hit rolls of its attacks" | Official online rules v1.7, section 24.39. The book in the library ends before it |
 | Long pages | Enemy units, optional missions and enhancements start closed | One thing at a time. The library does not say which character may carry an enhancement, so all of them start closed |
 
 ## Done when
