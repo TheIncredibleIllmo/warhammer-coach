@@ -5,11 +5,13 @@ Claude Code leads: it splits, writes contracts, reviews and commits. The others 
 | Agent | Give it | Not this | Limits |
 | :--- | :--- | :--- | :--- |
 | Claude Code (Opus) | Contracts, design, schema, rules of the game, changes across repos, reviews, git, and tasks the runner stops | What others can build | None by script, so it hands out first |
-| Antigravity (Gemini) | UI features, slices, design pages, texts | Design decisions | 300K tokens, 15 minutes. Asks before a commit |
-| Codex (ChatGPT Plus) | API slices with failing tests, texts | Drawings and layout, until tried | 300K tokens, 15 minutes. Tokens are only known when a run ends |
+| Antigravity (Gemini) | UI: new screens, layout, drawings, visual polish (on trial), design pages, texts. The left hand | Design decisions | 300K tokens, 15 minutes. Asks before a commit |
+| Codex (ChatGPT Plus) | Backend: API slices with failing tests, database, tools, hard bugs, tests, texts. The right hand | | 300K tokens, 15 minutes. Tokens are only known when a run ends |
 | Gemma 4 12B (local) | One new file from an exact recipe, or up to three edits | Many small edits in one long page: eight of them cost 306K tokens. New files full of quotation marks | One at a time (owner's rule), 32K window, 4 sessions of 10 minutes. Stopped after 5,000 pieces of one answer: it can loop |
 | Qwen 3.5 9B (local, on the gaming PC) | The same as Gemma, at the same time | Until 10 runs are judged: only tasks with an exact recipe | As Gemma. Only when `.gemma/local.json` names the PC and it answers |
 | Claude Sonnet | Stand-in for level 2 when neither of the two is installed, or when chosen | | As Antigravity |
+
+These strengths are preferences, not walls: when one is out of quota or has nothing to do, it takes the other's work, and the runner still picks. Measured on 2027-01-01: on API tasks Codex passed 15 of 16 (14 first try) and Antigravity 9 of 12 (7). On UI code Codex passed 15 of 15 and Antigravity 18 of 20, about twice as fast. Nothing measures looks or images yet, so Antigravity's design strength is not proven.
 
 `tools/usage.py report`, 2026-12-30:
 
