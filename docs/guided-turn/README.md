@@ -1,7 +1,7 @@
 # Guided turn: "Play one turn"
 
 The player plays one whole turn with their own units, in order, and sees what each rule means for them.
-Planned 2026-12-30. The turn without choices is built since 2027-01-01, see [play one turn](../decisions/play-turn.md) and [the table strip](../decisions/table-strip.md). Choices are not built yet.
+Planned 2026-12-30. Slices 1 and 2 are built (2027-01-01): [play one turn](../decisions/play-turn.md) and [the table strip](../decisions/table-strip.md). Slice 3, choices, is not built yet.
 
 | Page | What |
 | :--- | :--- |

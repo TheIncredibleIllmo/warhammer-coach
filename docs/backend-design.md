@@ -34,6 +34,7 @@ API/
 | `GET /api/opponents`, `GET /api/opponents/{id}` | `ListOpponents`, `GetOpponent` |
 | `GET`, `PUT`, `DELETE /api/army/list` | `GetArmyList`, `SaveArmyList`, `ForgetArmyList` |
 | `GET /api/army/plan` | `GetPlan` |
+| `GET /api/army/swaps` | `GetSwaps` |
 | `GET /api/army/units/{id}` | `GetUnit` |
 
 `GET /api/army/list` describes the list and its known units. `PUT` saves pasted text and returns the description. `DELETE` forgets the pasted list.
@@ -42,7 +43,9 @@ API/
 
 `play-turn` is different: `Turn.Play` plays the whole turn once, and the steps are written from it, so a later number always follows from an earlier one. Each step carries a `Strip`: places in inches, moves, and one measured distance.
 
-`Odds.Through` is the shared formula for wounds through per attack die in lessons and unit pages. Lessons multiply it by the average number of attacks. Unit pages also account for damage and the target's wounds.
+`Odds.Through` is the shared formula for wounds through per attack die in lessons and unit pages. Lessons multiply it by the average number of attacks. The plan, the enemy pages and the list ideas also account for damage and the target's wounds.
+
+`UsualDamage.Removed` answers for unit pages. It works out the chance of every result, one attack after another: the hurt model first, and what is left over after a model is removed is lost. The answer is the largest number that goes in at least half of all cases, so it never passes what the target has.
 
 `RolledNumber` reads D3 or D6, with an optional count from 1 to 9 and an optional addition up to 20, such as `2D6` or `D3+3`. It rejects other forms. It throws a D6 for each die; for a D3 it halves the result and rounds up. Attacks are rolled once per weapon; damage is rolled once per wound that gets through. The addition is applied to each roll.
 
@@ -134,7 +137,7 @@ erDiagram
 | Army | `ArmySource` supplies every use of the army: pasted list, else list file, else practice army. Datasheets come from the `Library`, which looks for changes once a minute. | The pasted list is stored in `SavedList`; the files stay in the owner's [library](library.md) |
 | Rules | Read from `core-rules/` in the `Library`, kept in memory only, English only | Same as army: book text never enters the repo or database |
 | Lesson place | Saved per lesson with a dice `Seed`, `Picks` and `Rolled`; ignored if it no longer fits | Resumes on any device and stays valid across languages |
-| Unit guide | Opens for a known unit even when the list cannot be used for lessons. Average damage is worked out in code; omitted abilities are named in `NotCounted` | See [when lessons use the practice army](product.md#the-players-army) |
+| Unit guide | Opens for a known unit even when the list cannot be used for lessons. What a weapon usually removes is worked out in code; omitted abilities are named in `NotCounted` | See [when lessons use the practice army](product.md#the-players-army) |
 | Tests and e2e | No `Library:Account`. A test may name a `Library:Folder` with invented texts | They use the invented practice army, the same on every computer |
 | Player | One local row, id 1 | Phase 2 adds accounts; `CardRecord` already has `PlayerId` |
 

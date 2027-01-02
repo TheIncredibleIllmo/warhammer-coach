@@ -5,7 +5,7 @@ The runner chooses a level unless one is specified, applies its limits, and reco
 ```mermaid
 flowchart TB
   task[docs/tasks/name.md] --> route{Automatic routing}
-  route -->|small enough| one[Level 1: gemma4:12b]
+  route -->|small enough| one[Level 1: gemma4:12b or qwen3.5:9b]
   route -->|larger or low pass rate| two[Level 2: Antigravity, Codex or Sonnet]
   task -->|level 3 selected| three[Level 3: Claude Opus]
   one -->|checks fail, tries remain| two
@@ -35,7 +35,7 @@ flowchart TB
 ## Levels and limits
 | Level | Tool | For | Limits |
 | :-: | :--- | :--- | :--- |
-| 1 | `gemma4:12b` in Cline | One file | 10K-token task, new session at 24K, 4 sessions, 10 minutes each |
+| 1 | `gemma4:12b` in Cline on this Mac, or `qwen3.5:9b` in Cline on the gaming PC | One file | 10K-token task, new session at 24K, 4 sessions, 10 minutes each |
 | 2 | Antigravity, Codex, or Claude Sonnet | A slice or component from a spec | 3 sessions, 300K tokens, 15 minutes together |
 | 3 | Claude Opus | When the task, role or `--level` selects it | 3 sessions, 400K tokens, 20 minutes together |
 

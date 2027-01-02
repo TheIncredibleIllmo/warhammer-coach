@@ -45,3 +45,5 @@ Claude Code adds a line when a collision, a wrong check or weak work cost a try.
 - A copy of the project is not a sandbox: a model wrote into the real one by absolute path. The guard now refuses it for file tools, not for shell commands.
 - Gemma repeats line breaks without end when it copies a page with white space. Ask for one single line. All tests were green: only a real photo showed it.
 - To play-test without touching the owner's progress: `COACH_EPHEMERAL=true Library__Account=<account> tools/stack.sh up` starts an empty database with the real army.
+- Two API types with the same short name become one in the OpenAPI file, and nobody complains: `GetUnit.Choice` took the shape of the lesson's `Choice`. After a contract change, search the generated file for the new name.
+- The commit guard checks every repo with changes. While a UI task is half done, an API commit is refused: wait for it, never go around it.

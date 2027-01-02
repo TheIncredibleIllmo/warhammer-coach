@@ -6,7 +6,7 @@ Learn Warhammer 40,000 (11th edition) from zero: guided lessons that take you th
 
 ## Run it
 
-Needs Docker Desktop, the .NET 10 SDK, Node 24 and the [Aspire CLI](https://aspire.dev).
+Needs Docker Desktop, the .NET 10 SDK, Node (for npm) and the [Aspire CLI](https://aspire.dev).
 
 ```bash
 tools/setup.sh      # clones the four repos below into this folder; run it again to update them

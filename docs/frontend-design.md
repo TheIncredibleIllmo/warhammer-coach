@@ -8,7 +8,7 @@ UI/
   src/api/         Axios client, queries, types generated from the API
   src/app/         createApp, preferences, page stories, integration tests
   src/components/  reusable parts, each with stories
-  src/features/    home, lessons, training, stratagems, units, player
+  src/features/    battlefield, enemies, home, lessons, player, stratagems, training, units
   src/mocks/       MSW handlers and data, shared by dev, tests and Storybook
   src/i18n/        every text of the app, once per language
   src/routes/      URL to page, nothing else
@@ -26,7 +26,7 @@ UI/
 | HTTP | Axios | |
 | Styling | Tailwind 4 with our own tokens only | Off-palette colors do not compile |
 | Lint and format | Biome | One fast tool, quick enough to run after every edit |
-| TypeScript | 5.9.3, pinned | `openapi-typescript` does not work with 7 yet |
+| TypeScript | 5.9.3, pinned | |
 
 `isMissing` in `src/api/client.ts` catches a 404 on a unit, lesson or enemy army page. `Missing` says what is gone and offers only a link back. Other failures show `Notice` with a retry button.
 
@@ -35,6 +35,8 @@ UI/
 `/detachments` opens `DetachmentsPage`. It reuses `AbilityCard` and `StratagemItem`; a stratagem without a note is a `PrintedStratagem`, in English.
 
 `/battlefield` opens `BattlefieldPage`. The chosen opponent is local state. The maps are pictures of the API, loaded late; when one fails, a sentence takes its place.
+
+The routes and how a player moves between them: [architecture.md](architecture.md#how-a-player-moves-through-the-app).
 
 `/plan` opens `PlanPage`. Its TanStack `planQuery` fetches `GET /api/army/plan`. It shows the jobs and checks, links each unit to its guide, and offers a retry on failure. An unknown job has no job badge.
 
@@ -61,6 +63,8 @@ A step may name a `picture`, drawn by `TableSketch` (our own drawings). An unkno
 A step may have no roll. A roll may have no number to reach: its `target` is `null`, so `DiceTray` shows the dice without hit or miss marks.
 
 A step may carry a `strip`, drawn by `TableStrip` above the title. Until the player has answered and rolled, the page shows the strip of the step before, or the drawing would give the result away.
+
+`SmallWindow` is a native `<dialog>`: at the bottom on a phone, in the middle on a wide screen. It opens by tap, click or Enter, and closing it returns the focus. A window never opens a second one: inside it, `Words` unfolds in place. `ExampleSums` writes an example as a sum in words.
 
 `Threat` shows move and charge reach. `Arrival` shows positions near and far from an enemy. `PileIn` shows models moving toward an enemy.
 
