@@ -64,6 +64,8 @@ A step may have no roll. A roll may have no number to reach: its `target` is `nu
 
 A step may carry a `strip`, drawn by `TableStrip` above the title. Until the player has answered and rolled, the page shows the strip of the step before, or the drawing would give the result away.
 
+`SmallWindow` is a native `<dialog>`: at the bottom on a phone, in the middle on a wide screen. It opens by tap, click or Enter, and closing it returns the focus. A window never opens a second one: inside it, `Words` unfolds in place. `ExampleSums` writes an example as a sum in words.
+
 `Threat` shows move and charge reach. `Arrival` shows positions near and far from an enemy. `PileIn` shows models moving toward an enemy.
 
 While a lesson is in progress, `LessonPage` saves the place (`step`, `picks`, `rolled` and dice `seed`) on each move. Reloading the lesson rolls the same dice from that seed. Finishing or starting over forgets the place and brings new dice. `RuleRef` opens a core rule section from `GET /api/rules/{section}` when clicked (English only).

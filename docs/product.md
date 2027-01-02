@@ -56,7 +56,9 @@ You see "at most 13" until the last step shows how many steps your turn took.
 Turn flow, movement, hit rolls, wound rolls, save rolls, charging, fighting, objectives, stratagems, first turn. 148 cards today. New cards make each card worth fewer points, so the total can drop a little when cards are added. No answers are lost.
 
 ## Units page
-The tab **Units** explains each unit of the player's army: stats, abilities, weapons in plain words, and average damage against four typical targets (light infantry, armored squad, heavy infantry, big vehicle), worked out in code. Abilities the average leaves out are named with the weapon.
+The tab **Units** explains each unit of the player's army: stats, abilities and weapons in plain words. Each weapon answers one question: what should I shoot, or fight, with this? For four typical targets (a crowd of light soldiers, an armored squad, a squad in heavy armor, a big vehicle) it says what one turn usually removes, such as "3 of 5 models", and if that is strong, fair or weak. "Usually" is the most that happens in at least half of all cases, worked out in code from the chance of every result. Abilities it does not count are named with the weapon.
+
+A weapon ability is a button on its weapon. It opens a small window with the meaning, a worked example and the rule. A weapon with several modes is one card. "Words to know" opens the same window for a word such as "mortal wounds" or a doctrine of the army. Why: [clear weapons](decisions/clear-weapons.md).
 
 ## Your detachments
 `/detachments` explains what the detachments of the list do: the rule in our words with an example, enhancements with points, and stratagems with the units that can use them. The rest of the codex is folded, as printed. A cost that the photo cut off is marked, never guessed.
@@ -65,7 +67,7 @@ The tab **Units** explains each unit of the player's army: stats, abilities, wea
 `/battlefield` asks what the opponent plays. Then it shows the mission, how it scores with an example, the three possible tables, and how many moves each unit needs from the home objective to the middle. Code computes the distance in a straight line; the page says that terrain is not counted. Each home objective was measured on its own map: the deployment card gives another place. Missions and maps come from a fan site, and the page says so. A short text explains "territory": your half of the table, which holds your deployment zone, split from the opponent's half by a dashed line on the map. Its source is in the library, `core-rules/5-mission-terms.md`.
 
 ## Know your enemy
-`/enemies` shows a few typical armies, and for each enemy unit one thing to watch out for, its weapons, and which squad or vehicle of the player removes the most wounds on average. "Try it with …" opens the attack lesson with both units. The numbers come from a fan site that nobody has compared with a printed datasheet, and the page says so. Without enemy datasheets there is one invented practice opponent. Why it is built this way: [the decision](decisions/opponents.md).
+`/enemies` shows a few typical armies. Each enemy unit starts closed, with the player's best answer in sight. Open, it shows one thing to watch out for, its weapons, and which squad or vehicle of the player removes the most wounds on average. "Practice with one weapon" opens the attack lesson with both units. The numbers come from a fan site that nobody has compared with a printed datasheet, and the page says so. Without enemy datasheets there is one invented practice opponent. Why it is built this way: [the decision](decisions/opponents.md).
 
 ## How to play this list
 `/plan` gives each unit one main job, a reason in numbers and advice. Four questions check whether the list can stop a big vehicle, clear a crowd, hold several objectives and get far quickly. The code works this out from the datasheets, never a language model. Damage numbers are averages, with everything in range. See the [jobs and checks](backend-design.md#army-plan).
@@ -84,7 +86,8 @@ The app also reads `<faction>/` in the owner's private [library](library.md). A 
 | `army-lists/*.txt` | The list, exported from the official app |
 | `datasheets/*.md` | One unit each |
 | `*codex-detachments.md`, `*points.md` | The detachments as printed, and the points of their enhancements |
-| `army-notes.json`, key `examples` | Optional. One small case per ability of a datasheet, by its printed name: `text`, and at most one of `dice`, `bars` and `distance`. Abilities of the core rules get theirs from the code |
+| `army-notes.json`, key `examples` | Optional. One small case per ability of a datasheet, by its printed name: `text`, and `dice`, `sums` or `distance` when they help. A sum has `when`, `parts` and `result`. Abilities of the core rules get theirs from the code |
+| `army-notes.json`, key `words` | Optional. Words of this army, such as its doctrines: `name`, `means`, `forms` (how the word is written in the texts) and, when the player picks one of several, `choices` with `name` and `means`. Common words of the game are in `Glossary.cs` |
 | `army-notes.es.json` | Optional. The same notes in Spanish. Without it, Spanish shows the English ones |
 | `army-notes.json` | Optional. What only this army can do: `steps` (same fields as `Step.cs`), `stratagems` (same fields as `Stratagem.cs`), and `abilities` (name of an ability on the datasheet, then our plain words) |
 

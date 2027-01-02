@@ -27,7 +27,7 @@ A beginner opens a unit and cannot use what stands there. Words are not explaine
 | Several modes of one weapon | One card, "pick one mode each time" | Three cards looked like three weapons |
 | Words of the army, such as the doctrines | In the library's `army-notes.json`, key `words` | They come from the owner's codex |
 | Damaged | The app says that it does not know what changes | Our rules text has no such rule, and an older edition does not count |
-| Long pages | Enemy units, optional missions and enhancements nobody can carry start closed | One thing at a time |
+| Long pages | Enemy units, optional missions and enhancements start closed | One thing at a time. The library does not say which character may carry an enhancement, so all of them start closed |
 
 ## Done when
 - [ ] Strategic Acumen opens all three doctrines, in both languages.
